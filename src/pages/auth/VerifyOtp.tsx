@@ -13,6 +13,8 @@ import {
   type OtpFlow,
 } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
+import { requestEmail } from '@/lib/email';
+import { isSupabaseConfigured } from '@/lib/supabase';
 
 interface OtpLocationState {
   method?: 'phone' | 'email';
@@ -63,6 +65,8 @@ export default function VerifyOtp() {
   const [verifying, setVerifying] = useState(false);
   const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_SECONDS);
   const [resendMsg, setResendMsg] = useState('');
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [attemptCooldown, setAttemptCooldown] = useState(0);
   const inputsRef = useRef<Array<HTMLInputElement | null>>([]);
 
   // Redirect if someone lands here without an identifier.
@@ -84,6 +88,12 @@ export default function VerifyOtp() {
     return () => window.clearInterval(id);
   }, [cooldown]);
 
+  useEffect(() => {
+    if (attemptCooldown <= 0) return;
+    const id = window.setInterval(() => setAttemptCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => window.clearInterval(id);
+  }, [attemptCooldown]);
+
   const clearDigits = useCallback(() => {
     setDigits(Array(OTP_MAX_LENGTH).fill(''));
     window.setTimeout(() => inputsRef.current[0]?.focus(), 0);
@@ -92,6 +102,11 @@ export default function VerifyOtp() {
   const submit = useCallback(
     async (code: string) => {
       if (code.length < OTP_MIN_LENGTH || code.length > OTP_MAX_LENGTH || verifying) return;
+      if (attemptCooldown > 0) {
+        setError(`Too many incorrect codes. Try again in ${attemptCooldown}s.`);
+        clearDigits();
+        return;
+      }
       setVerifying(true);
       setError('');
 
@@ -99,7 +114,10 @@ export default function VerifyOtp() {
         if (linking) {
           const linkResult = await verifyLinkedOtp({ method, identifier, token: code });
           if (linkResult.error) {
-            setError(linkResult.error);
+            const attempts = failedAttempts + 1;
+            setFailedAttempts(attempts);
+            if (attempts >= 5) setAttemptCooldown(60);
+            setError(attempts >= 5 ? 'Too many incorrect codes. Try again in 60s.' : linkResult.error);
             clearDigits();
             return;
           }
@@ -127,7 +145,10 @@ export default function VerifyOtp() {
 
         const result = await verifyOtp({ method, identifier, token: code, flow: verificationFlow });
         if (result.error) {
-          setError(result.error);
+          const attempts = failedAttempts + 1;
+          setFailedAttempts(attempts);
+          if (attempts >= 5) setAttemptCooldown(60);
+          setError(attempts >= 5 ? 'Too many incorrect codes. Try again in 60s.' : result.error);
           clearDigits();
           return;
         }
@@ -168,6 +189,14 @@ export default function VerifyOtp() {
           }
         }
 
+        // A verified session is now available, so the welcome email function
+        // can safely derive the recipient from the authenticated user.
+        if (registration && isSupabaseConfigured) {
+          void requestEmail('send-welcome-email', {
+            ...(state.pendingProfile?.fullName ? { name: state.pendingProfile.fullName } : {}),
+          });
+        }
+
         navigate(from, { replace: true });
       } finally {
         setVerifying(false);
@@ -175,6 +204,8 @@ export default function VerifyOtp() {
     },
     [
       verifying,
+      failedAttempts,
+      attemptCooldown,
       linking,
       verifyLinkedOtp,
       verifyOtp,
@@ -239,6 +270,8 @@ export default function VerifyOtp() {
     if (cooldown > 0) return;
     setResendMsg('');
     setError('');
+    setFailedAttempts(0);
+    setAttemptCooldown(0);
     clearDigits();
     const result = await resendOtp({ method, identifier, flow, emailChangeStep });
     if (result.error) setError(result.error);
@@ -287,7 +320,7 @@ export default function VerifyOtp() {
               <>{notice}</>
             ) : (
               <>
-                We sent a {OTP_MIN_LENGTH}–{OTP_MAX_LENGTH} digit code to <strong className="text-navy-900">{masked}</strong>.
+                We sent a {OTP_MIN_LENGTH}-digit code to <strong className="text-navy-900">{masked}</strong>.
                 {method === 'email' && ' Check your inbox (and spam folder).'}
               </>
             )}
@@ -312,7 +345,7 @@ export default function VerifyOtp() {
           <div
             className="mb-6 flex gap-1.5 sm:gap-2"
             role="group"
-            aria-label={`${OTP_MIN_LENGTH}- to ${OTP_MAX_LENGTH}-digit verification code`}
+            aria-label={`${OTP_MIN_LENGTH}-digit verification code`}
           >
             {digits.map((d, i) => (
               <input

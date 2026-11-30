@@ -15,7 +15,7 @@ import { handleCors, errorResponse, jsonResponse } from '../_shared/cors.ts';
 import { requireAdmin, AuthError, serviceClient } from '../_shared/auth.ts';
 import { parseOrThrow, retrySchema, ValidationError } from '../_shared/validation.ts';
 import { sendBookingSms } from '../_shared/sms.ts';
-import { sendEmail, bookingEmailTemplate } from '../_shared/email.ts';
+import { invokeInternal } from '../_shared/internal-invoke.ts';
 import { logger } from '../_shared/log.ts';
 
 const SCOPE = 'retry-notification';
@@ -31,6 +31,28 @@ interface NotificationRow {
   provider: string;
   attempts: number;
   payload: Record<string, unknown>;
+}
+
+type BookingEmailEvent =
+  | 'booking_request_received'
+  | 'booking_confirmed'
+  | 'booking_updated'
+  | 'booking_cancelled'
+  | 'invoice';
+
+function toEmailEvent(type: string): BookingEmailEvent {
+  switch (type) {
+    case 'booking_received':
+      return 'booking_request_received';
+    case 'booking_confirmed':
+      return 'booking_confirmed';
+    case 'booking_cancelled':
+      return 'booking_cancelled';
+    case 'payment_receipt':
+      return 'invoice';
+    default:
+      return 'booking_updated';
+  }
 }
 
 Deno.serve(async (req: Request) => {
@@ -122,38 +144,14 @@ Deno.serve(async (req: Request) => {
       providerMessageId = result.messageId ?? null;
       failure = result.error ?? null;
     } else {
-      const copy =
-        log.type === 'booking_cancelled'
-          ? { heading: 'Booking cancelled', line: 'Your booking has been cancelled.' }
-          : log.type === 'booking_confirmed'
-            ? { heading: 'Booking confirmed 🎉', line: 'Your booking is confirmed. Have a wonderful trip!' }
-            : log.type === 'refund_update'
-              ? { heading: 'Refund update', line: 'Your refund has been initiated.' }
-              : { heading: 'Booking update', line: 'There is an important update to your booking.' };
-
-      const html = bookingEmailTemplate({
-        title: copy.line,
-        heading: copy.heading,
-        lines: [
-          { label: 'Booking reference', value: String(booking.booking_ref) },
-          { label: 'Package', value: (booking.packages as { title?: string } | null)?.title ?? 'Tour package' },
-          { label: 'Status', value: String(booking.status).replace('_', ' ') },
-          { label: 'Amount', value: `₹${Number(booking.amount).toLocaleString('en-IN')}` },
-        ],
-        ctaLabel: 'View booking',
-        ctaHref: `${Deno.env.get('SITE_URL') ?? 'https://riddhitravels.in'}/account/bookings/${booking.id}`,
+      ok = await invokeInternal('send-booking-email', {
+        bookingId: log.booking_id,
+        bookingSource: 'package',
+        eventType: toEmailEvent(log.type),
+        eventId: log.id,
+        force: true,
       });
-
-      const result = await sendEmail({
-        to: booking.email as string,
-        subject: `${booking.booking_ref} — ${html.subject}`,
-        text: html.text,
-        html: html.html,
-        tag: log.type,
-      });
-      ok = result.ok;
-      providerMessageId = result.id ?? null;
-      failure = result.error ?? null;
+      failure = ok ? null : 'booking_email_failed';
     }
 
     await svc

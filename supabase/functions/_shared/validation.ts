@@ -157,6 +157,124 @@ export const retrySchema = z
 export type RetryInput = z.infer<typeof retrySchema>;
 
 // ---------------------------------------------------------------------------
+// Transactional email functions
+// ---------------------------------------------------------------------------
+export const emailTypeSchema = z.enum([
+  'signup_otp',
+  'welcome',
+  'password_reset',
+  'security_alert',
+  'booking_request_received',
+  'booking_received',
+  'booking_confirmed',
+  'booking_updated',
+  'booking_cancelled',
+  'enquiry_received',
+  'enquiry_reply',
+  'invoice',
+  'trip_reminder',
+  'admin_new_user',
+  'admin_new_booking',
+  'admin_new_enquiry',
+]);
+
+export const authEmailActionSchema = z.enum([
+  'signup',
+  'invite',
+  'magiclink',
+  'recovery',
+  'email',
+  'email_change',
+  'reauthentication',
+  'password_changed_notification',
+  'email_changed_notification',
+  'phone_changed_notification',
+  'identity_linked_notification',
+  'identity_unlinked_notification',
+]);
+
+export const sendWelcomeEmailSchema = z
+  .object({
+    /** Display name is optional: the profile/auth name is the trusted source. */
+    name: z.string().trim().min(2).max(120).optional(),
+  })
+  .strict();
+
+export const sendBookingEmailSchema = z
+  .object({
+    bookingId: uuidSchema,
+    /** Package bookings are the default; ground bookings use `trip`. */
+    bookingSource: z.enum(['package', 'trip']).optional().default('package'),
+    eventType: z.enum([
+      'booking_request_received',
+      'booking_confirmed',
+      'booking_updated',
+      'booking_cancelled',
+      'invoice',
+    ]),
+    /** Stable idempotency id supplied by the caller for repeated updates. */
+    eventId: uuidSchema.optional(),
+    force: z.boolean().optional().default(false),
+  })
+  .strict();
+
+export const sendTripBookingEmailSchema = z
+  .object({
+    bookingId: uuidSchema,
+    eventType: z.enum([
+      'booking_request_received',
+      'booking_confirmed',
+      'booking_updated',
+      'booking_cancelled',
+      'trip_reminder',
+      'invoice',
+    ]),
+    eventId: uuidSchema.optional(),
+    message: z.string().trim().max(1000).optional(),
+    force: z.boolean().optional().default(false),
+  })
+  .strict();
+
+export const sendQueryEmailSchema = z
+  .object({
+    enquiryId: uuidSchema,
+    eventType: z.enum(['enquiry_received', 'enquiry_reply']),
+    /** Admin reply body; required only for enquiry_reply. */
+    reply: z.string().trim().min(1).max(2000).optional(),
+    force: z.boolean().optional().default(false),
+  })
+  .strict()
+  .refine((data) => data.eventType !== 'enquiry_reply' || Boolean(data.reply), {
+    path: ['reply'],
+    message: 'reply is required for enquiry_reply',
+  });
+
+export const sendAdminNotificationSchema = z
+  .object({
+    eventType: z.enum(['admin_new_user', 'admin_new_booking', 'admin_new_enquiry']),
+    userId: uuidSchema.optional(),
+    bookingId: uuidSchema.optional(),
+    tripBookingId: uuidSchema.optional(),
+    enquiryId: uuidSchema.optional(),
+    eventId: uuidSchema.optional(),
+    force: z.boolean().optional().default(false),
+  })
+  .strict()
+  .refine(
+    (data) => Boolean(data.userId || data.bookingId || data.tripBookingId || data.enquiryId),
+    { path: ['userId'], message: 'at least one related id is required' },
+  );
+
+export const sendTripReminderSchema = z
+  .object({
+    bookingId: uuidSchema,
+    eventId: uuidSchema.optional(),
+    message: z.string().trim().max(1000).optional(),
+    force: z.boolean().optional().default(false),
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
 // Generic parse helper: returns typed data or throws a 400-safe error.
 // ---------------------------------------------------------------------------
 export class ValidationError extends Error {

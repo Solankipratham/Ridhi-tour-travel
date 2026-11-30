@@ -42,8 +42,8 @@ sms_sent = 4
 anonymous_users = 0
 sign_in_attempts = 5
 token_refresh = 150
-# NOTE: OTP length/expiry are controlled in Dashboard -> Authentication -> Phone.
-# Recommended: OTP 6 digits, expiry 300 seconds, resend cooldown 60 seconds.
+# OTP length/expiry are Dashboard settings: use 6 digits, 300s expiry and a
+# 60s resend cooldown for email and phone. The UI sends exactly 6 digits.
 
 [auth.email]
 enable_signup = true
@@ -88,4 +88,22 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.retry-notification]
+verify_jwt = true
+
+[functions.send-auth-email]
+verify_jwt = false   # verified by Supabase Auth Standard Webhooks signature
+
+[functions.send-welcome-email]
+verify_jwt = true
+
+[functions.send-booking-email]
+verify_jwt = false   # public trip acknowledgement; recipient comes from the stored booking
+
+[functions.send-query-email]
+verify_jwt = false   # public enquiry acknowledgement; replies re-check admin role in code
+
+[functions.send-admin-notification]
+verify_jwt = true
+
+[functions.send-trip-reminder]
 verify_jwt = true

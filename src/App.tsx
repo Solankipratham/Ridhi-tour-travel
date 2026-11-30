@@ -72,6 +72,9 @@ const AdminContent = lazy(() => import('@/pages/admin/Content'));
 const AdminFaqs = lazy(() => import('@/pages/admin/Faqs'));
 const AdminHomeFares = lazy(() => import('@/pages/admin/HomeFares'));
 const AdminReports = lazy(() => import('@/pages/admin/Reports'));
+const AdminUsers = lazy(() => import('@/pages/admin/Users'));
+const AdminActivity = lazy(() => import('@/pages/admin/Activity'));
+const AdminEmailLogs = lazy(() => import('@/pages/admin/EmailLogs'));
 
 /** Public chrome for marketing pages. */
 function PublicLayout({ children }: { children: ReactNode }) {
@@ -179,6 +182,9 @@ export function App() {
                 <Route path="faqs" element={<AdminFaqs />} />
                 <Route path="home-fares" element={<AdminHomeFares />} />
                 <Route path="reports" element={<AdminReports />} />
+                <Route path="users" element={<AdminUsers />} />
+                <Route path="activity" element={<AdminActivity />} />
+                <Route path="email-logs" element={<AdminEmailLogs />} />
               </Route>
 
               {/* ---- Customer account ---- */}

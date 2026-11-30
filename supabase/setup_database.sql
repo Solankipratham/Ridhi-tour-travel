@@ -1,39 +1,4 @@
--- ===========================================================================
--- setup_database.sql
--- Riddhi Tour & Travels — consolidated, replay-safe Supabase database setup.
---
--- RUN IN: Supabase SQL Editor -> Query Editor with "No limit" selected.
--- Project: oqcuvyytcgwkhzwbdcbd
---
--- What this file does:
---   * Creates the 32 application tables used by the website, booking flows and
---     Admin Panel.
---   * Creates required enums, helper functions, triggers, indexes, RLS
---     policies, table grants and Storage bucket policies.
---   * Seeds only reference configuration already defined by the project's
---     canonical migrations 0001-0015.
---
--- Safety:
---   * No DROP TABLE, TRUNCATE or data DELETE.
---   * CREATE TABLE IF NOT EXISTS and additive ALTER TABLE only.
---   * Policies and triggers are replaced only when they carry a name defined
---     by this project; existing rows and user-edited values are preserved.
---   * No service-role key, password or secret is embedded in SQL.
---   * Idempotent: safe to re-run after a successful run.
---
--- Intentionally NOT included:
---   * 0005_auth_sms_hook.sql — optional phone OTP delivery. It needs the
---     Supabase vault secret, Edge secret and Fast2SMS credentials configured
---     separately. Email OTP admin login does not depend on it.
---   * The destructive legacy-WhatsApp cleanup in 0014. The current frontend
---     already blocks the two personal call numbers as wa.me destinations in
---     src/lib/whatsapp.ts.
--- ===========================================================================
-
--- ===========================================================================
--- SOURCE: 0001_extensions_and_helpers.sql
--- ===========================================================================
-
+-- Consolidated Supabase database setup for Riddhi Tour & Travels`r`n-- Generated from supabase/migrations in numeric order.`r`n`r`n-- ===== 0001_extensions_and_helpers.sql =====
 -- ===========================================================================
 -- 0001_extensions_and_helpers.sql
 -- Riddhi Tour & Travels — base extensions, enums and security helpers.
@@ -101,11 +66,10 @@ $$;
 -- ---------------------------------------------------------------------------
 -- Authorization helpers (SECURITY DEFINER so RLS policies can call them
 -- without recursing into user_roles RLS). Never exposed to clients.
+--
+-- plpgsql is intentional: public.user_roles is created in the next migration,
+-- and LANGUAGE sql bodies are validated at creation time.
 -- ---------------------------------------------------------------------------
--- NOTE: these helpers are intentionally plpgsql. PostgreSQL validates
--- LANGUAGE sql bodies at creation time, but public.user_roles is created later
--- in this script. plpgsql bodies are resolved at call time, so replaying this
--- file on an empty database cannot fail with "relation does not exist".
 create or replace function public.is_admin()
 returns boolean
 language plpgsql
@@ -165,10 +129,8 @@ grant execute on function public.is_admin() to authenticated, service_role;
 grant execute on function public.is_admin_or_staff() to authenticated, service_role;
 grant execute on function public.current_role_name() to authenticated, service_role;
 
--- ===========================================================================
--- SOURCE: 0002_tables.sql
--- ===========================================================================
 
+-- ===== 0002_tables.sql =====
 -- ===========================================================================
 -- 0002_tables.sql
 -- All application tables: profiles, user_roles, destinations, packages,
@@ -431,25 +393,18 @@ create table if not exists public.audit_logs (
 -- ---------------------------------------------------------------------------
 -- updated_at triggers
 -- ---------------------------------------------------------------------------
-drop trigger if exists set_profiles_updated_at on public.profiles;
 create trigger set_profiles_updated_at before update on public.profiles
   for each row execute function public.set_updated_at();
-drop trigger if exists set_destinations_updated_at on public.destinations;
 create trigger set_destinations_updated_at before update on public.destinations
   for each row execute function public.set_updated_at();
-drop trigger if exists set_packages_updated_at on public.packages;
 create trigger set_packages_updated_at before update on public.packages
   for each row execute function public.set_updated_at();
-drop trigger if exists set_bookings_updated_at on public.bookings;
 create trigger set_bookings_updated_at before update on public.bookings
   for each row execute function public.set_updated_at();
-drop trigger if exists set_payments_updated_at on public.payments;
 create trigger set_payments_updated_at before update on public.payments
   for each row execute function public.set_updated_at();
-drop trigger if exists set_notification_logs_updated_at on public.notification_logs;
 create trigger set_notification_logs_updated_at before update on public.notification_logs
   for each row execute function public.set_updated_at();
-drop trigger if exists set_webhook_events_updated_at on public.webhook_events;
 create trigger set_webhook_events_updated_at before update on public.webhook_events
   for each row execute function public.set_updated_at();
 
@@ -499,10 +454,8 @@ create index if not exists idx_audit_logs_actor on public.audit_logs (actor_id, 
 create index if not exists idx_audit_logs_action on public.audit_logs (action, created_at desc);
 create index if not exists idx_audit_logs_entity on public.audit_logs (entity_type, entity_id);
 
--- ===========================================================================
--- SOURCE: 0003_functions_and_triggers.sql
--- ===========================================================================
 
+-- ===== 0003_functions_and_triggers.sql =====
 -- ===========================================================================
 -- 0003_functions_and_triggers.sql
 -- Business logic enforced in the database:
@@ -525,22 +478,12 @@ as $$
 declare
   v_phone text;
   v_email text;
-  v_digits text;
 begin
+  v_phone := new.phone;
   v_email := coalesce(new.email, null);
-  -- Registration supplies the unverified phone as auth user metadata; the
-  -- verified Supabase phone identity still takes precedence.
-  v_phone := coalesce(new.phone, nullif(trim(new.raw_user_meta_data ->> 'phone'), ''));
 
-  if v_phone is not null then
-    v_digits := regexp_replace(v_phone, '\D', '', 'g');
-    if length(v_digits) = 12 and left(v_digits, 2) = '91' then
-      v_phone := '+' || v_digits;
-    elsif length(v_digits) = 10 and v_digits ~ '^[6-9][0-9]{9}$' then
-      v_phone := '+91' || v_digits;
-    else
-      v_phone := null;
-    end if;
+  if v_phone is not null and v_phone !~ '^\+91[6-9]\d{9}$' then
+    v_phone := null;
   end if;
 
   insert into public.profiles (id, full_name, phone, email, phone_verified, email_verified)
@@ -563,7 +506,6 @@ end;
 $$;
 
 drop trigger if exists on_auth_user_created on auth.users;
-drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
@@ -578,23 +520,16 @@ security definer
 set search_path = public, pg_temp
 as $$
 begin
-  -- Transaction-local marker read by protect_profile_fields(). It cannot be
-  -- set by a normal PostgREST client and is reset when the transaction ends.
-  perform set_config('app.auth_profile_sync', 'on', true);
-
   update public.profiles
   set phone_verified = new.phone_confirmed_at is not null,
       email_verified = new.email_confirmed_at is not null
   where id = new.id
     and (phone_verified is distinct from (new.phone_confirmed_at is not null)
       or email_verified is distinct from (new.email_confirmed_at is not null));
-
-  perform set_config('app.auth_profile_sync', '', true);
   return new;
 end;
 $$;
 
-drop trigger if exists on_auth_user_updated on auth.users;
 drop trigger if exists on_auth_user_updated on auth.users;
 create trigger on_auth_user_updated
   after update on auth.users
@@ -609,8 +544,7 @@ language plpgsql
 set search_path = public, pg_temp
 as $$
 begin
-  if current_user = 'service_role'
-     or coalesce(current_setting('app.auth_profile_sync', true), '') = 'on' then
+  if current_user = 'service_role' then
     return new;
   end if;
 
@@ -633,7 +567,6 @@ begin
 end;
 $$;
 
-drop trigger if exists protect_profile_fields on public.profiles;
 drop trigger if exists protect_profile_fields on public.profiles;
 create trigger protect_profile_fields
   before update on public.profiles
@@ -704,7 +637,6 @@ end;
 $$;
 
 drop trigger if exists prepare_booking_insert on public.bookings;
-drop trigger if exists prepare_booking_insert on public.bookings;
 create trigger prepare_booking_insert
   before insert on public.bookings
   for each row execute function public.prepare_booking();
@@ -762,7 +694,6 @@ end;
 $$;
 
 drop trigger if exists guard_booking_update on public.bookings;
-drop trigger if exists guard_booking_update on public.bookings;
 create trigger guard_booking_update
   before update on public.bookings
   for each row execute function public.guard_booking_update();
@@ -794,7 +725,6 @@ end;
 $$;
 
 drop trigger if exists record_booking_status on public.bookings;
-drop trigger if exists record_booking_status on public.bookings;
 create trigger record_booking_status
   after update on public.bookings
   for each row execute function public.record_booking_status_history();
@@ -818,7 +748,6 @@ begin
 end;
 $$;
 
-drop trigger if exists guard_payment_insert on public.payments;
 drop trigger if exists guard_payment_insert on public.payments;
 create trigger guard_payment_insert
   before insert or update on public.payments
@@ -942,69 +871,19 @@ as $$
   where b.id = p_booking_id and b.user_id = auth.uid();
 $$;
 
--- 9d. Boolean-only identity existence check for login/registration UX.
---     No user data is returned; it exists solely so login can distinguish a
---     missing account from an incorrect password without creating a user.
-create or replace function public.auth_identity_exists(
-  p_email text default null,
-  p_phone text default null
-)
-returns boolean
-language plpgsql
-security definer
-stable
-set search_path = public, auth, pg_temp
-as $$
-declare
-  v_email text := lower(trim(coalesce(p_email, '')));
-  v_digits text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
-  v_phone text;
-  v_email_exists boolean := false;
-  v_phone_exists boolean := false;
-begin
-  if v_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
-    v_email_exists := exists (
-      select 1 from auth.users u
-      where lower(coalesce(u.email, '')) = v_email
-    );
-  end if;
-
-  if length(v_digits) = 12 and left(v_digits, 2) = '91' then
-    v_phone := '+' || v_digits;
-  elsif length(v_digits) = 10 and v_digits ~ '^[6-9][0-9]{9}$' then
-    v_phone := '+91' || v_digits;
-  else
-    v_phone := null;
-  end if;
-
-  if v_phone is not null then
-    v_phone_exists := exists (
-      select 1 from auth.users u
-      where u.phone = v_phone
-    );
-  end if;
-
-  return v_email_exists or v_phone_exists;
-end;
-$$;
-
 -- ---------------------------------------------------------------------------
 -- 10. Grants — least privilege for RPCs
 -- ---------------------------------------------------------------------------
 revoke all on function public.update_own_profile(text, text, text, boolean) from public, anon;
 revoke all on function public.cancel_own_booking(uuid, text) from public, anon;
 revoke all on function public.get_own_booking(uuid) from public, anon;
-revoke all on function public.auth_identity_exists(text, text) from public;
 
 grant execute on function public.update_own_profile(text, text, text, boolean) to authenticated;
 grant execute on function public.cancel_own_booking(uuid, text) to authenticated;
 grant execute on function public.get_own_booking(uuid) to authenticated;
-grant execute on function public.auth_identity_exists(text, text) to anon, authenticated, service_role;
 
--- ===========================================================================
--- SOURCE: 0004_rls_policies.sql
--- ===========================================================================
 
+-- ===== 0004_rls_policies.sql =====
 -- ===========================================================================
 -- 0004_rls_policies.sql
 -- Row Level Security for every table.
@@ -1047,13 +926,11 @@ alter table public.audit_logs            force row level security;
 -- ---------------------------------------------------------------------------
 -- profiles
 -- ---------------------------------------------------------------------------
-drop policy if exists "profiles_select_own_or_admin" on public.profiles;
 create policy "profiles_select_own_or_admin"
   on public.profiles for select
   to authenticated
   using (id = auth.uid() or public.is_admin());
 
-drop policy if exists "profiles_insert_own" on public.profiles;
 create policy "profiles_insert_own"
   on public.profiles for insert
   to authenticated
@@ -1061,7 +938,6 @@ create policy "profiles_insert_own"
 
 -- Customers may update non-identity columns of their own row only.
 -- Identity/verification changes are blocked by trigger 0003 (protect_profile_fields).
-drop policy if exists "profiles_update_own" on public.profiles;
 create policy "profiles_update_own"
   on public.profiles for update
   to authenticated
@@ -1076,7 +952,6 @@ create policy "profiles_update_own"
 -- the service role (SQL or an admin edge function) so that a compromised
 -- client can never escalate privileges.
 -- ---------------------------------------------------------------------------
-drop policy if exists "user_roles_select_own" on public.user_roles;
 create policy "user_roles_select_own"
   on public.user_roles for select
   to authenticated
@@ -1087,26 +962,22 @@ create policy "user_roles_select_own"
 -- ---------------------------------------------------------------------------
 -- destinations — public read of active rows; admin writes only
 -- ---------------------------------------------------------------------------
-drop policy if exists "destinations_public_read" on public.destinations;
 create policy "destinations_public_read"
   on public.destinations for select
   to anon, authenticated
   using (active = true or public.is_admin());
 
-drop policy if exists "destinations_admin_insert" on public.destinations;
 create policy "destinations_admin_insert"
   on public.destinations for insert
   to authenticated
   with check (public.is_admin());
 
-drop policy if exists "destinations_admin_update" on public.destinations;
 create policy "destinations_admin_update"
   on public.destinations for update
   to authenticated
   using (public.is_admin())
   with check (public.is_admin());
 
-drop policy if exists "destinations_admin_delete" on public.destinations;
 create policy "destinations_admin_delete"
   on public.destinations for delete
   to authenticated
@@ -1115,26 +986,22 @@ create policy "destinations_admin_delete"
 -- ---------------------------------------------------------------------------
 -- packages — public read of active rows; admin writes only
 -- ---------------------------------------------------------------------------
-drop policy if exists "packages_public_read" on public.packages;
 create policy "packages_public_read"
   on public.packages for select
   to anon, authenticated
   using (active = true or public.is_admin());
 
-drop policy if exists "packages_admin_insert" on public.packages;
 create policy "packages_admin_insert"
   on public.packages for insert
   to authenticated
   with check (public.is_admin());
 
-drop policy if exists "packages_admin_update" on public.packages;
 create policy "packages_admin_update"
   on public.packages for update
   to authenticated
   using (public.is_admin())
   with check (public.is_admin());
 
-drop policy if exists "packages_admin_delete" on public.packages;
 create policy "packages_admin_delete"
   on public.packages for delete
   to authenticated
@@ -1148,13 +1015,11 @@ create policy "packages_admin_delete"
 --     goes through the cancel_own_booking() RPC; admin changes go through
 --     the admin-update-booking edge function (service role)
 -- ---------------------------------------------------------------------------
-drop policy if exists "bookings_select_own_or_admin" on public.bookings;
 create policy "bookings_select_own_or_admin"
   on public.bookings for select
   to authenticated
   using (user_id = auth.uid() or public.is_admin());
 
-drop policy if exists "bookings_insert_own" on public.bookings;
 create policy "bookings_insert_own"
   on public.bookings for insert
   to authenticated
@@ -1164,14 +1029,12 @@ create policy "bookings_insert_own"
     and currency = 'INR'
   );
 
-drop policy if exists "bookings_admin_update" on public.bookings;
 create policy "bookings_admin_update"
   on public.bookings for update
   to authenticated
   using (public.is_admin())
   with check (public.is_admin());
 
-drop policy if exists "bookings_admin_delete" on public.bookings;
 create policy "bookings_admin_delete"
   on public.bookings for delete
   to authenticated
@@ -1180,7 +1043,6 @@ create policy "bookings_admin_delete"
 -- ---------------------------------------------------------------------------
 -- payments — read for the booking owner or admin. Writes: service role only.
 -- ---------------------------------------------------------------------------
-drop policy if exists "payments_select_owner_or_admin" on public.payments;
 create policy "payments_select_owner_or_admin"
   on public.payments for select
   to authenticated
@@ -1195,7 +1057,6 @@ create policy "payments_select_owner_or_admin"
 -- ---------------------------------------------------------------------------
 -- booking_status_history — read for the booking owner or admin.
 -- ---------------------------------------------------------------------------
-drop policy if exists "history_select_owner_or_admin" on public.booking_status_history;
 create policy "history_select_owner_or_admin"
   on public.booking_status_history for select
   to authenticated
@@ -1210,7 +1071,6 @@ create policy "history_select_owner_or_admin"
 -- ---------------------------------------------------------------------------
 -- notification_logs — owner of the booking/user or admin. No client writes.
 -- ---------------------------------------------------------------------------
-drop policy if exists "notifications_select_owner_or_admin" on public.notification_logs;
 create policy "notifications_select_owner_or_admin"
   on public.notification_logs for select
   to authenticated
@@ -1231,7 +1091,6 @@ create policy "notifications_select_owner_or_admin"
 -- ---------------------------------------------------------------------------
 -- audit_logs — admin read; service-role write
 -- ---------------------------------------------------------------------------
-drop policy if exists "audit_select_admin" on public.audit_logs;
 create policy "audit_select_admin"
   on public.audit_logs for select
   to authenticated
@@ -1276,10 +1135,121 @@ alter default privileges in schema public
 alter default privileges in schema public
   grant usage on sequences to authenticated;
 
+
+-- ===== 0005_auth_sms_hook.sql =====
 -- ===========================================================================
--- SOURCE: 0006_seed_data.sql
+-- 0005_auth_sms_hook.sql
+-- Fast2SMS delivery of the EXACT OTP generated by Supabase Auth.
+--
+-- Flow (no separate OTP is ever generated or stored by the app):
+--   Supabase Auth generates OTP
+--     -> send-sms-otp hook (this file) forwards the payload over pg_net
+--     -> Edge Function `send-auth-sms` validates the signed request
+--     -> Fast2SMS API delivers the message
+--     -> customer verifies against Supabase Auth
+--
+-- NOTE: Supabase HTTP hooks can alternatively be configured in
+-- Dashboard -> Authentication -> Hooks. Either way, the Edge Function
+-- validates an HMAC signature derived from SUPABASE_AUTH_HOOK_SECRET,
+-- so only Supabase itself can invoke it.
 -- ===========================================================================
 
+create extension if not exists pg_net with schema extensions;
+create extension if not exists http with schema extensions;
+
+-- Shared secret for hook request signing.
+-- NEVER ship a default value. Create the vault secret `send_sms_hook_secret`
+-- from a cryptographically random value and set the SAME value in the Edge
+-- Function secret `SUPABASE_AUTH_HOOK_SECRET` before running this migration.
+do $$
+begin
+  if not exists (select 1 from vault.secrets where name = 'send_sms_hook_secret') then
+    raise exception 'Missing vault secret send_sms_hook_secret. Create it with a cryptographically random value and set SUPABASE_AUTH_HOOK_SECRET to the same value before applying this migration.';
+  end if;
+end
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Hook function: forwards the raw OTP payload to the send-auth-sms edge
+-- function with an HMAC-SHA256 signature over the exact request body.
+-- ---------------------------------------------------------------------------
+create or replace function auth.forward_send_sms_otp(payload jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, vault, pg_temp
+as $$
+declare
+  v_secret text;
+  v_body text;
+  v_signature text;
+  v_url text := 'https://' || current_setting('app.settings.supabase_ref', true) || '.supabase.co/functions/v1/send-auth-sms';
+  v_status int;
+begin
+  v_body := payload::text;
+  v_secret := vault.decrypted_secret('send_sms_hook_secret');
+  -- Must match hmacSha256Hex(secret, rawBody) in _shared/crypto.ts.
+  v_signature := encode(hmac(v_body, convert_to(v_secret, 'UTF8'), 'sha256'), 'hex');
+
+  -- Log metadata ONLY. Never log the OTP or the full message body.
+  insert into public.audit_logs (actor_role, action, entity_type, metadata)
+  values ('system', 'auth.sms_hook_invoked', 'supabase_auth',
+          jsonb_build_object('phone_hash', encode(digest(coalesce(payload->>'phone',''), 'sha256'), 'hex')));
+
+  perform extensions.http_post(
+    url := v_url,
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'x-supabase-hook-signature', v_signature,
+      'x-supabase-hook-event', 'send-sms-otp'
+    ),
+    content_type := 'application/json',
+    body := v_body
+  );
+
+  return payload;
+exception
+  when others then
+    insert into public.audit_logs (actor_role, action, entity_type, metadata)
+    values ('system', 'auth.sms_hook_failed', 'supabase_auth',
+            jsonb_build_object('error', left(sqlerrm, 200)));
+    -- Returning null aborts OTP delivery -> the customer receives an error
+    -- instead of silently thinking an SMS was sent.
+    return null;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Register the hook for the send-sms-otp event (position 1000).
+-- The `inputs` expression is evaluated by Supabase Auth before calling us.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  v_fn_id oid;
+begin
+  select oid into v_fn_id from pg_proc where proname = 'forward_send_sms_otp';
+  if v_fn_id is null then
+    raise exception 'forward_send_sms_otp function not found';
+  end if;
+
+  delete from auth.hooks where hook = 'send-sms-otp';
+
+  insert into auth.hooks (id, hook, function_id, inputs, position)
+  values (
+    gen_random_uuid(),
+    'send-sms-otp',
+    v_fn_id,
+    '["raw_sms" := new.raw_sms, "phone" := new.phone, "user_id" := new.user_id, "event" := new.event_name]'::json,
+    1000
+  );
+end;
+$$;
+
+revoke execute on function auth.forward_send_sms_otp(jsonb) from public, anon, authenticated;
+grant execute on function auth.forward_send_sms_otp(jsonb) to supabase_auth_admin, service_role;
+
+
+-- ===== 0006_seed_data.sql =====
 -- ===========================================================================
 -- 0006_seed_data.sql
 -- Reference destinations and packages for Riddhi Tour & Travels.
@@ -1515,10 +1485,8 @@ from (values
 join public.destinations d on d.slug = p.dest_slug
 where not exists (select 1 from public.packages x where x.slug = p.slug);
 
--- ===========================================================================
--- SOURCE: 0007_admin_bootstrap.sql
--- ===========================================================================
 
+-- ===== 0007_admin_bootstrap.sql =====
 -- ===========================================================================
 -- 0007_admin_bootstrap.sql
 -- How to create the FIRST administrator. Admin roles are database-assigned
@@ -1606,10 +1574,8 @@ grant execute on function public.grant_admin_role(text) to service_role;
 -- * super_admin may grant/revoke roles through the admin-manage-package or a
 --   dedicated service endpoint; support/admin cannot modify roles.
 
--- ===========================================================================
--- SOURCE: 0008_enquiries_and_storage.sql
--- ===========================================================================
 
+-- ===== 0008_enquiries_and_storage.sql =====
 -- ===========================================================================
 -- 0008_enquiries_and_storage.sql
 -- Public travel-enquiry form table + private storage buckets for
@@ -1636,27 +1602,22 @@ alter table public.enquiries force row level security;
 -- Anyone (incl. anonymous) may SUBMIT an enquiry; only admins may read them.
 -- Insert rate limiting is handled client-side + Supabase API rate limits;
 -- privileged reads are admin-only.
-drop policy if exists "enquiries_insert_public" on public.enquiries;
 create policy "enquiries_insert_public"
   on public.enquiries for insert
   to anon, authenticated
   with check (char_length(name) between 2 and 120);
 
-drop policy if exists "enquiries_admin_read" on public.enquiries;
 create policy "enquiries_admin_read"
   on public.enquiries for select
   to authenticated
   using (public.is_admin());
 
-drop policy if exists "enquiries_admin_update" on public.enquiries;
 create policy "enquiries_admin_update"
   on public.enquiries for update
   to authenticated
   using (public.is_admin())
   with check (public.is_admin());
 
--- anon may SUBMIT enquiries but must never be able to read them: these rows
--- contain customer phone numbers and messages. No table-level SELECT for anon.
 grant insert on public.enquiries to anon;
 grant select, insert on public.enquiries to authenticated;
 grant select, insert, update on public.enquiries to service_role;
@@ -1673,14 +1634,12 @@ on conflict (id) do nothing;
 
 -- avatars: owner may read/write own folder; public read.
 drop policy if exists avatars_public_read on storage.objects;
-drop policy if exists "avatars_public_read" on storage.objects;
 create policy "avatars_public_read"
   on storage.objects for select
   to public
   using (bucket_id = 'avatars');
 
 drop policy if exists avatars_owner_insert on storage.objects;
-drop policy if exists "avatars_owner_insert" on storage.objects;
 create policy "avatars_owner_insert"
   on storage.objects for insert
   to authenticated
@@ -1690,7 +1649,6 @@ create policy "avatars_owner_insert"
   );
 
 drop policy if exists avatars_owner_update on storage.objects;
-drop policy if exists "avatars_owner_update" on storage.objects;
 create policy "avatars_owner_update"
   on storage.objects for update
   to authenticated
@@ -1700,7 +1658,6 @@ create policy "avatars_owner_update"
   );
 
 drop policy if exists avatars_owner_delete on storage.objects;
-drop policy if exists "avatars_owner_delete" on storage.objects;
 create policy "avatars_owner_delete"
   on storage.objects for delete
   to authenticated
@@ -1711,7 +1668,6 @@ create policy "avatars_owner_delete"
 
 -- booking-documents: PRIVATE bucket, owner + admin only.
 drop policy if exists booking_docs_owner_read on storage.objects;
-drop policy if exists "booking_docs_owner_read" on storage.objects;
 create policy "booking_docs_owner_read"
   on storage.objects for select
   to authenticated
@@ -1724,7 +1680,6 @@ create policy "booking_docs_owner_read"
   );
 
 drop policy if exists booking_docs_owner_insert on storage.objects;
-drop policy if exists "booking_docs_owner_insert" on storage.objects;
 create policy "booking_docs_owner_insert"
   on storage.objects for insert
   to authenticated
@@ -1734,7 +1689,6 @@ create policy "booking_docs_owner_insert"
   );
 
 drop policy if exists booking_docs_owner_delete on storage.objects;
-drop policy if exists "booking_docs_owner_delete" on storage.objects;
 create policy "booking_docs_owner_delete"
   on storage.objects for delete
   to authenticated
@@ -1745,16 +1699,13 @@ create policy "booking_docs_owner_delete"
 
 -- package-media: public read, admin write (service role for writes).
 drop policy if exists package_media_public_read on storage.objects;
-drop policy if exists "package_media_public_read" on storage.objects;
 create policy "package_media_public_read"
   on storage.objects for select
   to public
   using (bucket_id = 'package-media');
 
--- ===========================================================================
--- SOURCE: 0009_ground_transport.sql
--- ===========================================================================
 
+-- ===== 0009_ground_transport.sql =====
 -- ===========================================================================
 -- 0009_ground_transport.sql
 -- Ground-transport domain: fleet, drivers, trip bookings, corporate clients,
@@ -1873,10 +1824,8 @@ begin
 end;
 $$;
 drop trigger if exists vehicles_guard_image_urls on public.vehicles;
-drop trigger if exists vehicles_guard_image_urls on public.vehicles;
 create trigger vehicles_guard_image_urls before insert or update on public.vehicles
   for each row execute function public.guard_image_urls();
-drop trigger if exists categories_guard_image_urls on public.vehicle_categories;
 drop trigger if exists categories_guard_image_urls on public.vehicle_categories;
 create trigger categories_guard_image_urls before insert or update on public.vehicle_categories
   for each row execute function public.guard_image_urls();
@@ -2004,7 +1953,6 @@ begin
 end;
 $$;
 drop trigger if exists prepare_trip_booking_insert on public.trip_bookings;
-drop trigger if exists prepare_trip_booking_insert on public.trip_bookings;
 create trigger prepare_trip_booking_insert before insert on public.trip_bookings
   for each row execute function public.prepare_trip_booking();
 
@@ -2020,7 +1968,6 @@ begin
   return new;
 end;
 $$;
-drop trigger if exists guard_trip_booking_update on public.trip_bookings;
 drop trigger if exists guard_trip_booking_update on public.trip_bookings;
 create trigger guard_trip_booking_update before update on public.trip_bookings
   for each row execute function public.guard_trip_booking_update();
@@ -2046,7 +1993,6 @@ begin
   return new;
 end;
 $$;
-drop trigger if exists record_trip_status on public.trip_bookings;
 drop trigger if exists record_trip_status on public.trip_bookings;
 create trigger record_trip_status after update on public.trip_bookings
   for each row execute function public.record_trip_status_history();
@@ -2183,7 +2129,6 @@ create table if not exists public.gallery (
 );
 create index if not exists idx_gallery_active on public.gallery (active, sort_order);
 
-drop trigger if exists gallery_guard_image_urls on public.gallery;
 drop trigger if exists gallery_guard_image_urls on public.gallery;
 create trigger gallery_guard_image_urls before insert or update on public.gallery
   for each row execute function public.guard_image_urls();
@@ -2435,21 +2380,13 @@ $$;
 grant execute on function public.is_admin() to anon;
 
 -- Public catalogue reads.
-drop policy if exists "vehicle_categories_public_read" on public.vehicle_categories;
 create policy "vehicle_categories_public_read" on public.vehicle_categories for select to anon, authenticated using (active = true or public.is_admin());
-drop policy if exists "vehicles_public_read" on public.vehicles;
 create policy "vehicles_public_read" on public.vehicles for select to anon, authenticated using (active = true or public.is_admin());
-drop policy if exists "gallery_public_read" on public.gallery;
 create policy "gallery_public_read" on public.gallery for select to anon, authenticated using (active = true or public.is_admin());
-drop policy if exists "reviews_public_read" on public.reviews;
 create policy "reviews_public_read" on public.reviews for select to anon, authenticated using (status = 'approved' or public.is_admin());
-drop policy if exists "rental_packages_public_read" on public.rental_packages;
 create policy "rental_packages_public_read" on public.rental_packages for select to anon, authenticated using (active = true or public.is_admin());
-drop policy if exists "pricing_rules_public_read" on public.pricing_rules;
 create policy "pricing_rules_public_read" on public.pricing_rules for select to anon, authenticated using (active = true or public.is_admin());
-drop policy if exists "business_settings_public_read" on public.business_settings;
 create policy "business_settings_public_read" on public.business_settings for select to anon, authenticated using (is_public or public.is_admin());
-drop policy if exists "site_content_public_read" on public.site_content;
 create policy "site_content_public_read" on public.site_content for select to anon, authenticated using (active or public.is_admin());
 
 -- Admin writes for catalogue/content tables.
@@ -2472,22 +2409,16 @@ begin
 end $$;
 
 -- Public submissions.
-drop policy if exists "trip_bookings_public_insert" on public.trip_bookings;
 create policy "trip_bookings_public_insert" on public.trip_bookings for insert to anon, authenticated
   with check (status = 'new_enquiry' and payment_status = 'unpaid');
-drop policy if exists "trip_bookings_owner_read" on public.trip_bookings;
 create policy "trip_bookings_owner_read" on public.trip_bookings for select to authenticated
   using (user_id = auth.uid() or public.is_admin());
-drop policy if exists "corporate_enquiries_public_insert" on public.corporate_enquiries;
 create policy "corporate_enquiries_public_insert" on public.corporate_enquiries for insert to anon, authenticated
   with check (handled = false);
-drop policy if exists "package_enquiries_public_insert" on public.package_enquiries;
 create policy "package_enquiries_public_insert" on public.package_enquiries for insert to anon, authenticated
   with check (handled = false);
-drop policy if exists "reviews_public_insert" on public.reviews;
 create policy "reviews_public_insert" on public.reviews for insert to anon, authenticated
   with check (status = 'pending');
-drop policy if exists "trip_notes_customer_insert" on public.trip_booking_notes;
 create policy "trip_notes_customer_insert" on public.trip_booking_notes for insert to authenticated
   with check (author_role = 'customer');
 
@@ -2526,17 +2457,14 @@ values ('fleet-media', 'fleet-media', true, 10485760,
 on conflict (id) do nothing;
 
 drop policy if exists fleet_media_public_read on storage.objects;
-drop policy if exists "fleet_media_public_read" on storage.objects;
 create policy "fleet_media_public_read" on storage.objects for select to public
   using (bucket_id = 'fleet-media');
 
 drop policy if exists fleet_media_admin_insert on storage.objects;
-drop policy if exists "fleet_media_admin_insert" on storage.objects;
 create policy "fleet_media_admin_insert" on storage.objects for insert to authenticated
   with check (bucket_id = 'fleet-media' and public.is_admin());
 
 drop policy if exists fleet_media_admin_delete on storage.objects;
-drop policy if exists "fleet_media_admin_delete" on storage.objects;
 create policy "fleet_media_admin_delete" on storage.objects for delete to authenticated
   using (bucket_id = 'fleet-media' and public.is_admin());
 
@@ -2559,10 +2487,8 @@ insert into public.business_settings (key, value, is_public) values
   ('hours', 'Mon - Sat, 9:00 AM - 8:00 PM IST', true)
 on conflict (key) do nothing;
 
--- ===========================================================================
--- SOURCE: 0010_fleet_display_fields_and_categories.sql
--- ===========================================================================
 
+-- ===== 0010_fleet_display_fields_and_categories.sql =====
 -- ---------------------------------------------------------------------------
 -- Fleet display fields + missing category rows
 --
@@ -2614,10 +2540,8 @@ values
   ('sleeper-bus', 'Sleeper Bus', 'Sleeper coaches for longer journeys.', 20, 60, false, true, 10)
 on conflict (slug) do nothing;
 
--- ===========================================================================
--- SOURCE: 0011_admin_cms_and_fleet_images.sql
--- ===========================================================================
 
+-- ===== 0011_admin_cms_and_fleet_images.sql =====
 -- Safe, additive migration: review metadata, booking services, vehicle image
 -- management and public content. No existing columns are renamed or dropped.
 
@@ -2732,7 +2656,6 @@ create table if not exists public.vehicle_images (
 );
 create index if not exists idx_vehicle_images_vehicle on public.vehicle_images (vehicle_id, is_featured desc, sort_order);
 drop trigger if exists set_vehicle_images_updated_at on public.vehicle_images;
-drop trigger if exists set_vehicle_images_updated_at on public.vehicle_images;
 create trigger set_vehicle_images_updated_at before update on public.vehicle_images
   for each row execute function public.set_updated_at();
 alter table public.vehicle_images enable row level security;
@@ -2772,7 +2695,6 @@ alter table public.booking_services force row level security;
 grant select, insert, update, delete on public.booking_services to authenticated, service_role;
 grant select on public.booking_services to anon;
 drop trigger if exists set_booking_services_updated_at on public.booking_services;
-drop trigger if exists set_booking_services_updated_at on public.booking_services;
 create trigger set_booking_services_updated_at before update on public.booking_services
   for each row execute function public.set_updated_at();
 drop policy if exists booking_services_public_read on public.booking_services;
@@ -2786,34 +2708,15 @@ create policy booking_services_admin_update on public.booking_services for updat
 drop policy if exists booking_services_admin_delete on public.booking_services;
 create policy booking_services_admin_delete on public.booking_services for delete to authenticated using (public.is_admin());
 
-insert into public.booking_services
-  (code, title, description, short_description, icon, enabled, sort_order, show_on_home, fields)
+insert into public.booking_services (code, title, description, short_description, icon, sort_order)
 values
-  ('corporate', 'Corporate Travel',
-   'Transportation for corporate meetings, employees, events and business travel.',
-   'Transportation for corporate meetings, employees, events and business travel.',
-   'BriefcaseBusiness', true, 1, true, '{}'::jsonb),
-  ('round_trip', 'Outstation Travel',
-   'Long-distance journeys, holidays, family trips and group travel.',
-   'Long-distance journeys, holidays, family trips and group travel.',
-   'Repeat2', true, 2, true, '{}'::jsonb),
-  ('airport_pickup', 'Airport Pickup & Drop',
-   'Airport transfers, pickups and drop-offs.',
-   'Airport transfers, pickups and drop-offs.',
-   'Plane', true, 3, true, '{}'::jsonb),
-  ('local_rental', 'City Tours',
-   'Local sightseeing, city exploration and customized local trips.',
-   'Local sightseeing, city exploration and customized local trips.',
-   'Compass', true, 4, true, '{}'::jsonb),
-  ('one_way', 'One Way',
-   'Single-direction travel with a clear pickup and drop plan.',
-   'Single-direction travel', 'ArrowRight', true, 5, false, '{}'::jsonb),
-  ('airport_drop', 'Airport Drop',
-   'Scheduled airport drops with timely pickup and a comfortable ride.',
-   'Departure transfer', 'Plane', true, 6, false, '{}'::jsonb),
-  ('tour_package', 'Tour Package',
-   'Multi-day travel planning with suitable vehicles and routes.',
-   'Multi-day travel', 'MapPin', true, 7, false, '{}'::jsonb)
+  ('one_way', 'One Way', 'Single-direction travel with a clear pickup and drop plan.', 'Single-direction travel', 'ArrowRight', 1),
+  ('round_trip', 'Round Trip', 'Plan your onward and return journey together for a relaxed trip.', 'Out and return journey', 'Repeat2', 2),
+  ('airport_pickup', 'Airport Pickup', 'A coordinated arrival pickup with flight details and driver contact.', 'Arrival transfer', 'Plane', 3),
+  ('airport_drop', 'Airport Drop', 'Scheduled airport drops with timely pickup and a comfortable ride.', 'Departure transfer', 'Plane', 4),
+  ('local_rental', 'Local Rental', 'Keep a vehicle and driver available for your local schedule.', 'Local hourly rental', 'MapPin', 5),
+  ('tour_package', 'Tour Package', 'Multi-day travel planning with suitable vehicles and routes.', 'Multi-day travel', 'MapPin', 6),
+  ('corporate', 'Corporate', 'Staff transport, team outings and business travel coordination.', 'Business travel', 'BriefcaseBusiness', 7)
 on conflict (code) do nothing;
 
 -- Confirm contact keys expected by SettingsContext (values intentionally blank).
@@ -2838,10 +2741,8 @@ create policy fleet_media_admin_update on storage.objects for update to authenti
   using (bucket_id = 'fleet-media' and public.is_admin())
   with check (bucket_id = 'fleet-media' and public.is_admin());
 
--- ===========================================================================
--- SOURCE: 0012_home_fares.sql
--- ===========================================================================
 
+-- ===== 0012_home_fares.sql =====
 -- Admin-managed vehicle fare cards for the Home page.
 -- Additive only: no existing table or column is renamed or dropped.
 
@@ -2874,7 +2775,6 @@ create table if not exists public.home_fare_vehicles (
 create index if not exists idx_home_fare_vehicles_public_order
   on public.home_fare_vehicles (published, featured desc, sort_order);
 
-drop trigger if exists set_home_fare_vehicles_updated_at on public.home_fare_vehicles;
 drop trigger if exists set_home_fare_vehicles_updated_at on public.home_fare_vehicles;
 create trigger set_home_fare_vehicles_updated_at
   before update on public.home_fare_vehicles
@@ -2921,10 +2821,8 @@ values (
 )
 on conflict (section_key) do nothing;
 
--- ===========================================================================
--- SOURCE: 0013_requested_fleet_pricing_services.sql
--- ===========================================================================
 
+-- ===== 0013_requested_fleet_pricing_services.sql =====
 -- Requested fleet, pricing and services content.
 -- Additive/upsert-only: no vehicle records are seeded and no existing data is
 -- deleted. Local defaults keep the site useful before this migration runs.
@@ -2939,10 +2837,45 @@ alter table public.home_fare_vehicles
 
 -- Public services presentation. Booking type codes and enum-backed bookings
 -- are unchanged; only the four requested cards are highlighted on Home.
+update public.booking_services
+set title = 'Corporate Travel',
+    short_description = 'Transportation for corporate meetings, employees, events and business travel.',
+    description = 'Transportation for corporate meetings, employees, events and business travel.',
+    icon = 'BriefcaseBusiness',
+    sort_order = 1,
+    show_on_home = true
+where code = 'corporate';
 
+update public.booking_services
+set title = 'Outstation Travel',
+    short_description = 'Long-distance journeys, holidays, family trips and group travel.',
+    description = 'Long-distance journeys, holidays, family trips and group travel.',
+    icon = 'Repeat2',
+    sort_order = 2,
+    show_on_home = true
+where code = 'round_trip';
 
+update public.booking_services
+set title = 'Airport Pickup & Drop',
+    short_description = 'Airport transfers, pickups and drop-offs.',
+    description = 'Airport transfers, pickups and drop-offs.',
+    icon = 'Plane',
+    sort_order = 3,
+    show_on_home = true
+where code = 'airport_pickup';
 
+update public.booking_services
+set title = 'City Tours',
+    short_description = 'Local sightseeing, city exploration and customized local trips.',
+    description = 'Local sightseeing, city exploration and customized local trips.',
+    icon = 'Compass',
+    sort_order = 4,
+    show_on_home = true
+where code = 'local_rental';
 
+update public.booking_services
+set show_on_home = false
+where code in ('one_way', 'airport_drop', 'tour_package');
 
 -- CMS copy. Existing custom keys are preserved; the requested keys are
 -- refreshed so older rows cannot keep stale CTA labels.
@@ -2962,7 +2895,10 @@ values (
   ),
   true
 )
-on conflict (section_key) do nothing;
+on conflict (section_key) do update
+set data = coalesce(public.site_content.data, '{}'::jsonb) || excluded.data,
+    active = true,
+    updated_at = now();
 
 insert into public.site_content (section_key, data, active)
 values (
@@ -2975,7 +2911,10 @@ values (
   ),
   true
 )
-on conflict (section_key) do nothing;
+on conflict (section_key) do update
+set data = coalesce(public.site_content.data, '{}'::jsonb) || excluded.data,
+    active = true,
+    updated_at = now();
 
 insert into public.site_content (section_key, data, active)
 values (
@@ -2987,12 +2926,39 @@ values (
   ),
   true
 )
-on conflict (section_key) do nothing;
+on conflict (section_key) do update
+set data = coalesce(public.site_content.data, '{}'::jsonb) || excluded.data,
+    active = true,
+    updated_at = now();
 
--- ===========================================================================
--- SOURCE: 0015_deterministic_admin_role.sql
--- ===========================================================================
 
+-- ===== 0014_whatsapp_settings.sql =====
+-- Central WhatsApp enquiry settings.
+-- A single WhatsApp Business destination is used by every public enquiry CTA.
+-- It is seeded blank: admins add the real business number in Admin → Content →
+-- Business settings (or via VITE_WHATSAPP_BUSINESS_NUMBER) and the buttons
+-- switch from "coming soon" to live wa.me links without a code change.
+-- The published personal numbers are tel: links only on Contact and in the
+-- footer; their old WhatsApp settings rows are removed here.
+
+delete from public.business_settings
+where key in (
+  'whatsapp_primary',
+  'whatsapp_secondary',
+  'whatsapp_primary_name',
+  'whatsapp_secondary_name',
+  'whatsapp_default',
+  'whatsapp_contact_choice'
+);
+
+insert into public.business_settings (key, value, is_public)
+values
+  ('whatsapp_business_number', '', true),
+  ('whatsapp_floating_enabled', 'true', true)
+on conflict (key) do nothing;
+
+
+-- ===== 0015_deterministic_admin_role.sql =====
 -- ===========================================================================
 -- 0015_deterministic_admin_role.sql
 -- Resolve the HIGHEST assigned role instead of whichever role row PostgreSQL
@@ -3032,21 +2998,1126 @@ $$;
 revoke all on function public.current_role_name() from public, anon;
 grant execute on function public.current_role_name() to authenticated, service_role;
 
+
+-- ===== 0016_customer_account.sql =====
 -- ===========================================================================
--- SAFE PORTION OF 0014_whatsapp_settings.sql
--- Adds the single business WhatsApp setting without deleting legacy rows.
+-- 0016_customer_account.sql
+-- Customer account completion (additive, replay-safe).
+--
+-- 1. Seed profile details from Supabase Auth metadata so registration can
+--    collect name + email + phone without writing directly to public.profiles.
+-- 2. Expose a boolean-only identity check so the login page can distinguish a
+--    missing account from a wrong password and never silently sign up users.
+--
+-- No tables are dropped. Existing RLS policies are not weakened.
 -- ===========================================================================
 
-insert into public.business_settings (key, value, is_public)
-values
-  ('whatsapp_business_number', '', true),
-  ('whatsapp_floating_enabled', 'true', true)
-on conflict (key) do nothing;
+-- ---------------------------------------------------------------------------
+-- 1. New auth user -> profile (name, email and unverified phone from metadata)
+-- ---------------------------------------------------------------------------
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_phone text;
+  v_email text;
+  v_digits text;
+begin
+  v_email := coalesce(new.email, null);
+  v_phone := coalesce(new.phone, nullif(trim(new.raw_user_meta_data ->> 'phone'), ''));
 
+  -- Accept the E.164 value from Supabase or a plain/formatted Indian number
+  -- supplied as registration metadata. Anything else is discarded rather than
+  -- being allowed to violate the profiles.phone check constraint.
+  if v_phone is not null then
+    v_digits := regexp_replace(v_phone, '\D', '', 'g');
+    if length(v_digits) = 12 and left(v_digits, 2) = '91' then
+      v_phone := '+' || v_digits;
+    elsif length(v_digits) = 10 and v_digits ~ '^[6-9][0-9]{9}$' then
+      v_phone := '+91' || v_digits;
+    else
+      v_phone := null;
+    end if;
+  end if;
+
+  insert into public.profiles (id, full_name, phone, email, phone_verified, email_verified)
+  values (
+    new.id,
+    coalesce(nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''), ''),
+    v_phone,
+    v_email,
+    coalesce(new.phone_confirmed_at is not null, false),
+    coalesce(new.email_confirmed_at is not null, false)
+  )
+  on conflict (id) do nothing;
+
+  insert into public.user_roles (user_id, role)
+  values (new.id, 'customer')
+  on conflict (user_id, role) do nothing;
+
+  return new;
+end;
+$$;
+
+-- The trigger already exists in 0003; keep the definition explicit so this
+-- migration is safe to run on a project where only part of the baseline exists.
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ---------------------------------------------------------------------------
+-- 2. Boolean-only account existence lookup (email and/or phone)
+-- ---------------------------------------------------------------------------
+-- Deliberately returns only TRUE/FALSE: no user id, role, metadata or email is
+-- exposed. Required so the login page can show "no account found" without
+-- attempting to create a user, while password errors stay generic.
+create or replace function public.auth_identity_exists(
+  p_email text default null,
+  p_phone text default null
+)
+returns boolean
+language plpgsql
+security definer
+stable
+set search_path = public, auth, pg_temp
+as $$
+declare
+  v_email text := lower(trim(coalesce(p_email, '')));
+  v_digits text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  v_phone text;
+  v_email_exists boolean := false;
+  v_phone_exists boolean := false;
+begin
+  if v_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
+    v_email_exists := exists (
+      select 1 from auth.users u
+      where lower(coalesce(u.email, '')) = v_email
+    );
+  end if;
+
+  if length(v_digits) = 12 and left(v_digits, 2) = '91' then
+    v_phone := '+' || v_digits;
+  elsif length(v_digits) = 10 and v_digits ~ '^[6-9][0-9]{9}$' then
+    v_phone := '+91' || v_digits;
+  else
+    v_phone := null;
+  end if;
+
+  if v_phone is not null then
+    v_phone_exists := exists (
+      select 1 from auth.users u
+      where u.phone = v_phone
+    );
+  end if;
+
+  return v_email_exists or v_phone_exists;
+end;
+$$;
+
+revoke all on function public.auth_identity_exists(text, text) from public;
+grant execute on function public.auth_identity_exists(text, text) to anon, authenticated, service_role;
+
+
+-- ===== 0017_fix_auth_otp_verification.sql =====
 -- ===========================================================================
--- FINAL CHECK
+-- 0017_fix_auth_otp_verification.sql
+-- Fix email OTP verification failing with:
+--   "profile identity fields are immutable"
+--
+-- Root cause: Supabase Auth updates auth.users.email_confirmed_at during OTP
+-- verification. The on_auth_user_updated trigger calls the SECURITY DEFINER
+-- function sync_profile_verification(), which updates public.profiles.
+-- protect_profile_fields() sees that email_verified/phone_verified changed and
+-- rejects the update because current_user is the function owner, not
+-- service_role. The auth update then rolls back, so the OTP cannot establish a
+-- session for a newly registered user.
+--
+-- Fix: mark the trusted verification sync with a transaction-local flag and
+-- let protect_profile_fields() bypass only that flag. Client profile updates
+-- remain blocked exactly as before.
+--
+-- Additive only; no tables or policies are dropped.
 -- ===========================================================================
+
+create or replace function public.sync_profile_verification()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  -- Transaction-local marker read by protect_profile_fields(). It cannot be
+  -- set by a normal PostgREST client and is reset when the transaction ends.
+  perform set_config('app.auth_profile_sync', 'on', true);
+
+  update public.profiles
+  set phone_verified = new.phone_confirmed_at is not null,
+      email_verified = new.email_confirmed_at is not null
+  where id = new.id
+    and (phone_verified is distinct from (new.phone_confirmed_at is not null)
+      or email_verified is distinct from (new.email_confirmed_at is not null));
+
+  perform set_config('app.auth_profile_sync', '', true);
+  return new;
+end;
+$$;
+
+create or replace function public.protect_profile_fields()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  if current_user = 'service_role'
+     or coalesce(current_setting('app.auth_profile_sync', true), '') = 'on' then
+    return new;
+  end if;
+
+  -- Identity fields are managed exclusively through Supabase Auth.
+  if new.phone is distinct from old.phone
+     or new.email is distinct from old.email
+     or new.phone_verified is distinct from old.phone_verified
+     or new.email_verified is distinct from old.email_verified
+     or new.created_at is distinct from old.created_at
+     or new.id is distinct from old.id then
+    raise exception 'profile identity fields are immutable';
+  end if;
+
+  -- Never allow privilege-ish fields to be flipped by the client.
+  if new.notification_pref not in ('sms', 'email', 'both') then
+    raise exception 'invalid notification preference';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_updated on auth.users;
+create trigger on_auth_user_updated
+  after update on auth.users
+  for each row execute function public.sync_profile_verification();
+
+drop trigger if exists protect_profile_fields on public.profiles;
+create trigger protect_profile_fields
+  before update on public.profiles
+  for each row execute function public.protect_profile_fields();
+
+
+-- ===== 0018_email_activity_system.sql =====
+-- ===========================================================================
+-- 0018_email_activity_system.sql
+-- Email delivery logs, user activity timeline, enquiry reply history, and
+-- trusted database triggers/RPCs for Riddhi Tour & Travels.
+--
+-- Additive and replay-safe. No existing table is dropped and no existing RLS
+-- policy is weakened. Sensitive values (OTP/password/token/secret/payment
+-- secret) are rejected by CHECK constraints and are never written by the RPC.
+-- ===========================================================================
+
+-- ---------------------------------------------------------------------------
+-- 1. Enums
+-- ---------------------------------------------------------------------------
+do $$
+begin
+  if not exists (select 1 from pg_type where typname = 'email_delivery_status') then
+    create type public.email_delivery_status as enum ('queued', 'sent', 'failed');
+  end if;
+  if not exists (select 1 from pg_type where typname = 'user_activity_event') then
+    create type public.user_activity_event as enum (
+      'signup_started',
+      'otp_sent',
+      'email_verified',
+      'account_activated',
+      'login',
+      'logout',
+      'profile_updated',
+      'booking_created',
+      'booking_updated',
+      'booking_confirmed',
+      'booking_cancelled',
+      'enquiry_submitted',
+      'query_reply_received',
+      'invoice_generated',
+      'email_sent',
+      'email_failed'
+    );
+  end if;
+end
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 2. Email delivery log
+-- ---------------------------------------------------------------------------
+create table if not exists public.email_delivery_logs (
+  id                      uuid primary key default gen_random_uuid(),
+  recipient_email         text not null
+                          check (char_length(recipient_email) between 3 and 254
+                                 and recipient_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  recipient_user_id       uuid references auth.users (id) on delete set null,
+  email_type              text not null
+                          check (email_type in (
+                            'signup_otp', 'welcome', 'password_reset',
+                            'security_alert', 'booking_request_received',
+                            'booking_received', 'booking_confirmed',
+                            'booking_updated', 'booking_cancelled',
+                            'enquiry_received', 'enquiry_reply', 'invoice',
+                            'trip_reminder', 'admin_new_user',
+                            'admin_new_booking', 'admin_new_enquiry'
+                          )),
+  subject                 text not null check (char_length(subject) between 1 and 300),
+  related_booking_id      uuid references public.bookings (id) on delete set null,
+  related_trip_booking_id uuid references public.trip_bookings (id) on delete set null,
+  related_enquiry_id      uuid references public.enquiries (id) on delete set null,
+  provider_message_id     text check (char_length(provider_message_id) <= 200),
+  status                  public.email_delivery_status not null default 'queued',
+  error_message           text check (error_message is null or char_length(error_message) <= 1000),
+  dedupe_key              text check (dedupe_key is null or char_length(dedupe_key) <= 200),
+  metadata                jsonb not null default '{}'::jsonb,
+  created_at              timestamptz not null default now(),
+  sent_at                 timestamptz,
+  constraint email_log_no_sensitive_metadata check (
+    not (metadata ?| array[
+      'otp', 'code', 'password', 'token', 'access_token', 'refresh_token',
+      'api_key', 'secret', 'authorization', 'payment_secret', 'razorpay_signature'
+    ])
+  )
+);
+
+create index if not exists idx_email_logs_recipient
+  on public.email_delivery_logs (recipient_email, created_at desc);
+create index if not exists idx_email_logs_user
+  on public.email_delivery_logs (recipient_user_id, created_at desc);
+create index if not exists idx_email_logs_type_status
+  on public.email_delivery_logs (email_type, status, created_at desc);
+create index if not exists idx_email_logs_booking
+  on public.email_delivery_logs (related_booking_id, created_at desc);
+create index if not exists idx_email_logs_trip_booking
+  on public.email_delivery_logs (related_trip_booking_id, created_at desc);
+create index if not exists idx_email_logs_enquiry
+  on public.email_delivery_logs (related_enquiry_id, created_at desc);
+create index if not exists idx_email_logs_provider_message
+  on public.email_delivery_logs (provider_message_id)
+  where provider_message_id is not null;
+create unique index if not exists email_delivery_logs_dedupe_key_active
+  on public.email_delivery_logs (dedupe_key)
+  where dedupe_key is not null and status in ('queued', 'sent');
+
+alter table public.email_delivery_logs enable row level security;
+alter table public.email_delivery_logs force row level security;
+revoke all on public.email_delivery_logs from anon, authenticated;
+grant select on public.email_delivery_logs to authenticated;
+grant all on public.email_delivery_logs to service_role;
+
+drop policy if exists email_logs_select_own_or_admin on public.email_delivery_logs;
+create policy email_logs_select_own_or_admin
+  on public.email_delivery_logs for select to authenticated
+  using (
+    recipient_user_id = auth.uid()
+    or public.is_admin()
+  );
+
+-- ---------------------------------------------------------------------------
+-- 3. User activity timeline
+-- ---------------------------------------------------------------------------
+create table if not exists public.user_activity (
+  id                      uuid primary key default gen_random_uuid(),
+  user_id                 uuid not null references auth.users (id) on delete cascade,
+  event_type              public.user_activity_event not null,
+  title                   text not null check (char_length(title) between 3 and 160),
+  description             text check (description is null or char_length(description) <= 1000),
+  related_booking_id      uuid references public.bookings (id) on delete set null,
+  related_trip_booking_id uuid references public.trip_bookings (id) on delete set null,
+  related_enquiry_id      uuid references public.enquiries (id) on delete set null,
+  metadata                jsonb not null default '{}'::jsonb,
+  created_at              timestamptz not null default now(),
+  constraint user_activity_no_sensitive_metadata check (
+    not (metadata ?| array[
+      'otp', 'code', 'password', 'token', 'access_token', 'refresh_token',
+      'api_key', 'secret', 'authorization', 'payment_secret', 'razorpay_signature'
+    ])
+  )
+);
+
+create index if not exists idx_user_activity_user_created
+  on public.user_activity (user_id, created_at desc);
+create index if not exists idx_user_activity_event
+  on public.user_activity (event_type, created_at desc);
+create index if not exists idx_user_activity_booking
+  on public.user_activity (related_booking_id, created_at desc);
+create index if not exists idx_user_activity_trip_booking
+  on public.user_activity (related_trip_booking_id, created_at desc);
+create index if not exists idx_user_activity_enquiry
+  on public.user_activity (related_enquiry_id, created_at desc);
+
+alter table public.user_activity enable row level security;
+alter table public.user_activity force row level security;
+revoke all on public.user_activity from anon, authenticated;
+grant select on public.user_activity to authenticated;
+grant all on public.user_activity to service_role;
+
+drop policy if exists user_activity_select_own_or_admin on public.user_activity;
+create policy user_activity_select_own_or_admin
+  on public.user_activity for select to authenticated
+  using (
+    user_id = auth.uid()
+    or public.is_admin()
+  );
+
+-- Inserts are performed only through the RPC below (service or self), never
+-- through arbitrary PostgREST writes.
+drop policy if exists user_activity_insert_own on public.user_activity;
+create policy user_activity_insert_own
+  on public.user_activity for insert to authenticated
+  with check (user_id = auth.uid());
+
+-- ---------------------------------------------------------------------------
+-- 4. Enquiry email + reply history
+-- ---------------------------------------------------------------------------
+alter table public.enquiries add column if not exists email text;
+alter table public.enquiries add column if not exists user_id uuid;
+alter table public.enquiries add column if not exists reply_text text;
+alter table public.enquiries add column if not exists replied_at timestamptz;
+alter table public.enquiries add column if not exists replied_by uuid;
+alter table public.enquiries add column if not exists status text not null default 'new';
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'enquiries_email_valid' and conrelid = 'public.enquiries'::regclass
+  ) then
+    alter table public.enquiries add constraint enquiries_email_valid
+      check (email is null or (char_length(email) between 3 and 254 and email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'));
+  end if;
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'enquiries_reply_length' and conrelid = 'public.enquiries'::regclass
+  ) then
+    alter table public.enquiries add constraint enquiries_reply_length
+      check (reply_text is null or char_length(reply_text) between 1 and 2000);
+  end if;
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'enquiries_status_valid' and conrelid = 'public.enquiries'::regclass
+  ) then
+    alter table public.enquiries add constraint enquiries_status_valid
+      check (status in ('new', 'replied', 'handled', 'closed'));
+  end if;
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'enquiries_reply_timestamp' and conrelid = 'public.enquiries'::regclass
+  ) then
+    alter table public.enquiries add constraint enquiries_reply_timestamp
+      check ((reply_text is null and replied_at is null) or (reply_text is not null and replied_at is not null));
+  end if;
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'enquiries_user_fk' and conrelid = 'public.enquiries'::regclass
+  ) then
+    alter table public.enquiries add constraint enquiries_user_fk
+      foreign key (user_id) references auth.users (id) on delete set null;
+  end if;
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'enquiries_replied_by_fk' and conrelid = 'public.enquiries'::regclass
+  ) then
+    alter table public.enquiries add constraint enquiries_replied_by_fk
+      foreign key (replied_by) references auth.users (id) on delete set null;
+  end if;
+end
+$$;
+
+create index if not exists idx_enquiries_email on public.enquiries (email);
+create index if not exists idx_enquiries_user on public.enquiries (user_id, created_at desc);
+create index if not exists idx_enquiries_status_created on public.enquiries (status, created_at desc);
+
+-- ---------------------------------------------------------------------------
+-- 5. Secure activity write RPC
+-- ---------------------------------------------------------------------------
+create or replace function public.log_user_activity(
+  p_user_id uuid,
+  p_event_type public.user_activity_event,
+  p_title text,
+  p_description text default null,
+  p_related_booking_id uuid default null,
+  p_related_trip_booking_id uuid default null,
+  p_related_enquiry_id uuid default null,
+  p_metadata jsonb default '{}'::jsonb
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_caller uuid;
+  v_role text;
+  v_service boolean;
+  v_id uuid;
+begin
+  if p_user_id is null then
+    raise exception 'user_id is required';
+  end if;
+  if p_title is null or char_length(trim(p_title)) not between 3 and 160 then
+    raise exception 'invalid activity title';
+  end if;
+  if coalesce(p_metadata, '{}'::jsonb) ?| array[
+    'otp', 'code', 'password', 'token', 'access_token', 'refresh_token',
+    'api_key', 'secret', 'authorization', 'payment_secret', 'razorpay_signature'
+  ] then
+    raise exception 'sensitive metadata is not allowed';
+  end if;
+
+  v_caller := auth.uid();
+  v_role := nullif(current_setting('request.jwt.claim.role', true), '');
+  v_service := v_role = 'service_role';
+
+  if not v_service and (v_caller is null or v_caller <> p_user_id) then
+    raise exception 'not authorized';
+  end if;
+
+  if not v_service then
+    if p_related_booking_id is not null
+       and not exists (
+         select 1 from public.bookings b
+         where b.id = p_related_booking_id and b.user_id = p_user_id
+       ) then
+      raise exception 'related booking is not owned by the user';
+    end if;
+    if p_related_trip_booking_id is not null
+       and not exists (
+         select 1 from public.trip_bookings tb
+         where tb.id = p_related_trip_booking_id and tb.user_id = p_user_id
+       ) then
+      raise exception 'related trip booking is not owned by the user';
+    end if;
+    if p_related_enquiry_id is not null
+       and not exists (
+         select 1 from public.enquiries e
+         where e.id = p_related_enquiry_id and e.user_id = p_user_id
+       ) then
+      raise exception 'related enquiry is not owned by the user';
+    end if;
+  end if;
+
+  insert into public.user_activity (
+    user_id,
+    event_type,
+    title,
+    description,
+    related_booking_id,
+    related_trip_booking_id,
+    related_enquiry_id,
+    metadata
+  )
+  values (
+    p_user_id,
+    p_event_type,
+    trim(p_title),
+    left(nullif(trim(coalesce(p_description, '')), ''), 1000),
+    p_related_booking_id,
+    p_related_trip_booking_id,
+    p_related_enquiry_id,
+    coalesce(p_metadata, '{}'::jsonb)
+  )
+  returning id into v_id;
+
+  return v_id;
+end;
+$$;
+
+revoke all on function public.log_user_activity(uuid, public.user_activity_event, text, text, uuid, uuid, uuid, jsonb) from public, anon;
+grant execute on function public.log_user_activity(uuid, public.user_activity_event, text, text, uuid, uuid, uuid, jsonb) to authenticated, service_role;
+
+-- ---------------------------------------------------------------------------
+-- 6. Trusted auth lifecycle activity
+-- ---------------------------------------------------------------------------
+create or replace function public.log_auth_signup_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  insert into public.user_activity (
+    user_id,
+    event_type,
+    title,
+    description,
+    metadata
+  )
+  values (
+    new.id,
+    'signup_started',
+    'Signup started',
+    'Account created and awaiting email verification.',
+    jsonb_build_object('provider', coalesce(new.app_metadata ->> 'provider', 'email'))
+  );
+  return new;
+end;
+$$;
+
+create or replace function public.log_auth_verification_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if old.email_confirmed_at is null and new.email_confirmed_at is not null then
+    insert into public.user_activity (
+      user_id,
+      event_type,
+      title,
+      description,
+      metadata
+    )
+    values (
+      new.id,
+      'email_verified',
+      'Email verified',
+      'Email address verified with a one-time code.',
+      '{}'::jsonb
+    );
+
+    insert into public.user_activity (
+      user_id,
+      event_type,
+      title,
+      description,
+      metadata
+    )
+    values (
+      new.id,
+      'account_activated',
+      'Account activated',
+      'Account is active and ready to use.',
+      '{}'::jsonb
+    );
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists log_auth_signup_activity on auth.users;
+create trigger log_auth_signup_activity
+  after insert on auth.users
+  for each row execute function public.log_auth_signup_activity();
+
+drop trigger if exists log_auth_verification_activity on auth.users;
+create trigger log_auth_verification_activity
+  after update on auth.users
+  for each row execute function public.log_auth_verification_activity();
+
+-- ---------------------------------------------------------------------------
+-- 7. Booking / enquiry / invoice activity triggers
+-- ---------------------------------------------------------------------------
+create or replace function public.log_package_booking_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_event public.user_activity_event;
+  v_title text;
+  v_description text;
+begin
+  if tg_op = 'INSERT' then
+    insert into public.user_activity (
+      user_id, event_type, title, description, related_booking_id, metadata
+    )
+    values (
+      new.user_id,
+      'booking_created',
+      'Booking request submitted',
+      'Booking ' || new.booking_ref || ' was submitted and is awaiting payment.',
+      new.id,
+      jsonb_build_object('booking_ref', new.booking_ref)
+    );
+    return new;
+  end if;
+
+  if new.status is distinct from old.status then
+    if new.status = 'confirmed' then
+      v_event := 'booking_confirmed';
+      v_title := 'Booking confirmed';
+      v_description := 'Booking ' || new.booking_ref || ' was confirmed.';
+    elsif new.status = 'cancelled' then
+      v_event := 'booking_cancelled';
+      v_title := 'Booking cancelled';
+      v_description := 'Booking ' || new.booking_ref || ' was cancelled.';
+    else
+      v_event := 'booking_updated';
+      v_title := 'Booking updated';
+      v_description := 'Booking ' || new.booking_ref || ' status changed to ' || new.status::text || '.';
+    end if;
+
+    insert into public.user_activity (
+      user_id, event_type, title, description, related_booking_id, metadata
+    )
+    values (
+      new.user_id,
+      v_event,
+      v_title,
+      v_description,
+      new.id,
+      jsonb_build_object('booking_ref', new.booking_ref, 'status', new.status::text)
+    );
+  end if;
+
+  return new;
+end;
+$$;
+
+create or replace function public.log_trip_booking_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_event public.user_activity_event;
+  v_title text;
+  v_description text;
+begin
+  if tg_op = 'INSERT' then
+    if new.user_id is not null then
+      insert into public.user_activity (
+        user_id, event_type, title, description, related_trip_booking_id, metadata
+      )
+      values (
+        new.user_id,
+        'booking_created',
+        'Trip request submitted',
+        'Trip ' || new.booking_ref || ' was submitted and is awaiting review.',
+        new.id,
+        jsonb_build_object('booking_ref', new.booking_ref)
+      );
+    end if;
+    return new;
+  end if;
+
+  if new.status is distinct from old.status and new.user_id is not null then
+    if new.status = 'confirmed' then
+      v_event := 'booking_confirmed';
+      v_title := 'Trip confirmed';
+      v_description := 'Trip ' || new.booking_ref || ' was confirmed.';
+    elsif new.status = 'cancelled' then
+      v_event := 'booking_cancelled';
+      v_title := 'Trip cancelled';
+      v_description := 'Trip ' || new.booking_ref || ' was cancelled.';
+    else
+      v_event := 'booking_updated';
+      v_title := 'Trip updated';
+      v_description := 'Trip ' || new.booking_ref || ' status changed to ' || new.status::text || '.';
+    end if;
+
+    insert into public.user_activity (
+      user_id, event_type, title, description, related_trip_booking_id, metadata
+    )
+    values (
+      new.user_id,
+      v_event,
+      v_title,
+      v_description,
+      new.id,
+      jsonb_build_object('booking_ref', new.booking_ref, 'status', new.status::text)
+    );
+  end if;
+
+  return new;
+end;
+$$;
+
+create or replace function public.log_enquiry_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if new.user_id is not null then
+    insert into public.user_activity (
+      user_id, event_type, title, description, related_enquiry_id, metadata
+    )
+    values (
+      new.user_id,
+      'enquiry_submitted',
+      'Enquiry submitted',
+      'Your enquiry has been received by the Riddhi Tour & Travels team.',
+      new.id,
+      '{}'::jsonb
+    );
+  end if;
+  return new;
+end;
+$$;
+
+create or replace function public.log_invoice_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user_id uuid;
+begin
+  select user_id into v_user_id
+  from public.trip_bookings
+  where id = new.booking_id;
+
+  if v_user_id is not null then
+    insert into public.user_activity (
+      user_id, event_type, title, description, related_trip_booking_id, metadata
+    )
+    values (
+      v_user_id,
+      'invoice_generated',
+      'Invoice generated',
+      'Invoice ' || new.invoice_no || ' is now available.',
+      new.booking_id,
+      jsonb_build_object('invoice_no', new.invoice_no)
+    );
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists log_package_booking_activity on public.bookings;
+create trigger log_package_booking_activity
+  after insert or update on public.bookings
+  for each row execute function public.log_package_booking_activity();
+
+drop trigger if exists log_trip_booking_activity on public.trip_bookings;
+create trigger log_trip_booking_activity
+  after insert or update on public.trip_bookings
+  for each row execute function public.log_trip_booking_activity();
+
+drop trigger if exists log_enquiry_activity on public.enquiries;
+create trigger log_enquiry_activity
+  after insert on public.enquiries
+  for each row execute function public.log_enquiry_activity();
+
+drop trigger if exists log_invoice_activity on public.invoices;
+create trigger log_invoice_activity
+  after insert on public.invoices
+  for each row execute function public.log_invoice_activity();
 
 notify pgrst, 'reload schema';
 
-select count(*) as user_roles_rows_after_setup from public.user_roles;
+
+-- ===== 0019_email_activity_hardening.sql =====
+-- ===========================================================================
+-- 0019_email_activity_hardening.sql
+-- Hardens the email/activity system added in 0018:
+--   * recursive sensitive-key checks for metadata
+--   * RPC-only activity writes
+--   * trusted enquiry field normalisation + customer read access
+--   * persisted enquiry reply history
+-- Additive/replay-safe; no existing table is dropped.
+-- ===========================================================================
+
+-- ---------------------------------------------------------------------------
+-- 1. Recursive sensitive metadata guard
+-- ---------------------------------------------------------------------------
+create or replace function public.jsonb_has_sensitive_keys(p_data jsonb)
+returns boolean
+language plpgsql
+immutable
+set search_path = public, pg_temp
+as $$
+declare
+  v_key text;
+  v_value jsonb;
+begin
+  if p_data is null then
+    return false;
+  end if;
+
+  if jsonb_typeof(p_data) = 'object' then
+    for v_key, v_value in select e.key, e.value from jsonb_each(p_data) as e(key, value) loop
+      if lower(v_key) in (
+        'otp', 'code', 'password', 'token', 'access_token', 'refresh_token',
+        'api_key', 'secret', 'authorization', 'payment_secret', 'razorpay_signature'
+      ) then
+        return true;
+      end if;
+      if public.jsonb_has_sensitive_keys(v_value) then
+        return true;
+      end if;
+    end loop;
+  elsif jsonb_typeof(p_data) = 'array' then
+    for v_value in select e.value from jsonb_array_elements(p_data) as e(value) loop
+      if public.jsonb_has_sensitive_keys(v_value) then
+        return true;
+      end if;
+    end loop;
+  end if;
+
+  return false;
+end;
+$$;
+
+revoke all on function public.jsonb_has_sensitive_keys(jsonb) from public, anon;
+grant execute on function public.jsonb_has_sensitive_keys(jsonb) to authenticated, service_role;
+
+alter table public.email_delivery_logs drop constraint if exists email_log_no_sensitive_metadata;
+alter table public.email_delivery_logs add constraint email_log_no_sensitive_metadata
+  check (not public.jsonb_has_sensitive_keys(metadata));
+
+alter table public.user_activity drop constraint if exists user_activity_no_sensitive_metadata;
+alter table public.user_activity add constraint user_activity_no_sensitive_metadata
+  check (not public.jsonb_has_sensitive_keys(metadata));
+
+create index if not exists idx_user_activity_user_event_created
+  on public.user_activity (user_id, event_type, created_at desc);
+
+-- ---------------------------------------------------------------------------
+-- 2. Activity writes only through the audited RPC
+-- ---------------------------------------------------------------------------
+drop policy if exists user_activity_insert_own on public.user_activity;
+revoke insert, update, delete on public.user_activity from authenticated;
+
+create or replace function public.log_user_activity(
+  p_user_id uuid,
+  p_event_type public.user_activity_event,
+  p_title text,
+  p_description text default null,
+  p_related_booking_id uuid default null,
+  p_related_trip_booking_id uuid default null,
+  p_related_enquiry_id uuid default null,
+  p_metadata jsonb default '{}'::jsonb
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_caller uuid;
+  v_role text;
+  v_service boolean;
+  v_id uuid;
+begin
+  if p_user_id is null then
+    raise exception 'user_id is required';
+  end if;
+  if p_title is null or char_length(trim(p_title)) not between 3 and 160 then
+    raise exception 'invalid activity title';
+  end if;
+  if public.jsonb_has_sensitive_keys(coalesce(p_metadata, '{}'::jsonb)) then
+    raise exception 'sensitive metadata is not allowed';
+  end if;
+
+  v_caller := auth.uid();
+  v_role := nullif(current_setting('request.jwt.claim.role', true), '');
+  v_service := v_role = 'service_role';
+
+  if not v_service and (v_caller is null or v_caller <> p_user_id) then
+    raise exception 'not authorized';
+  end if;
+
+  if not v_service then
+    if p_related_booking_id is not null
+       and not exists (
+         select 1 from public.bookings b
+         where b.id = p_related_booking_id and b.user_id = p_user_id
+       ) then
+      raise exception 'related booking is not owned by the user';
+    end if;
+    if p_related_trip_booking_id is not null
+       and not exists (
+         select 1 from public.trip_bookings tb
+         where tb.id = p_related_trip_booking_id and tb.user_id = p_user_id
+       ) then
+      raise exception 'related trip booking is not owned by the user';
+    end if;
+    if p_related_enquiry_id is not null
+       and not exists (
+         select 1 from public.enquiries e
+         where e.id = p_related_enquiry_id and e.user_id = p_user_id
+       ) then
+      raise exception 'related enquiry is not owned by the user';
+    end if;
+  end if;
+
+  insert into public.user_activity (
+    user_id, event_type, title, description, related_booking_id,
+    related_trip_booking_id, related_enquiry_id, metadata
+  )
+  values (
+    p_user_id, p_event_type, trim(p_title),
+    left(nullif(trim(coalesce(p_description, '')), ''), 1000),
+    p_related_booking_id, p_related_trip_booking_id, p_related_enquiry_id,
+    coalesce(p_metadata, '{}'::jsonb)
+  )
+  returning id into v_id;
+
+  return v_id;
+end;
+$$;
+
+revoke all on function public.log_user_activity(uuid, public.user_activity_event, text, text, uuid, uuid, uuid, jsonb) from public, anon;
+grant execute on function public.log_user_activity(uuid, public.user_activity_event, text, text, uuid, uuid, uuid, jsonb) to authenticated, service_role;
+
+-- ---------------------------------------------------------------------------
+-- 3. Enquiry inserts cannot forge identity, status or reply fields
+-- ---------------------------------------------------------------------------
+create or replace function public.guard_public_enquiry_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_role text;
+begin
+  v_role := nullif(current_setting('request.jwt.claim.role', true), '');
+  if v_role is distinct from 'service_role' then
+    new.user_id := auth.uid();
+    new.status := 'new';
+    new.handled := false;
+    new.reply_text := null;
+    new.replied_at := null;
+    new.replied_by := null;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists guard_public_enquiry_insert on public.enquiries;
+create trigger guard_public_enquiry_insert
+  before insert on public.enquiries
+  for each row execute function public.guard_public_enquiry_insert();
+
+drop policy if exists enquiries_select_own on public.enquiries;
+create policy enquiries_select_own
+  on public.enquiries for select to authenticated
+  using (user_id = auth.uid());
+
+-- ---------------------------------------------------------------------------
+-- 4. Enquiry reply history
+-- ---------------------------------------------------------------------------
+create table if not exists public.enquiry_replies (
+  id          uuid primary key default gen_random_uuid(),
+  enquiry_id  uuid not null references public.enquiries (id) on delete cascade,
+  body        text not null check (char_length(body) between 1 and 2000),
+  replied_by  uuid references auth.users (id) on delete set null,
+  created_at  timestamptz not null default now()
+);
+
+create index if not exists idx_enquiry_replies_enquiry_created
+  on public.enquiry_replies (enquiry_id, created_at desc);
+
+alter table public.enquiry_replies enable row level security;
+alter table public.enquiry_replies force row level security;
+revoke all on public.enquiry_replies from anon, authenticated;
+grant select on public.enquiry_replies to authenticated;
+grant all on public.enquiry_replies to service_role;
+
+drop policy if exists enquiry_replies_select_own_or_admin on public.enquiry_replies;
+create policy enquiry_replies_select_own_or_admin
+  on public.enquiry_replies for select to authenticated
+  using (
+    exists (
+      select 1 from public.enquiries e
+      where e.id = enquiry_id
+        and (e.user_id = auth.uid() or public.is_admin())
+    )
+  );
+
+create or replace function public.log_enquiry_reply_history()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if new.reply_text is not null
+     and (old.reply_text is distinct from new.reply_text
+          or old.replied_by is distinct from new.replied_by)
+     and not exists (
+       select 1 from public.enquiry_replies r
+       where r.enquiry_id = new.id
+         and r.body = new.reply_text
+         and r.replied_by is not distinct from new.replied_by
+     ) then
+    insert into public.enquiry_replies (enquiry_id, body, replied_by)
+    values (new.id, new.reply_text, new.replied_by);
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists log_enquiry_reply_history on public.enquiries;
+create trigger log_enquiry_reply_history
+  after update of reply_text, replied_by on public.enquiries
+  for each row execute function public.log_enquiry_reply_history();
+
+notify pgrst, 'reload schema';
+
+
+-- ===== 0020_trip_booking_email_lookup.sql =====
+-- ===========================================================================
+-- 0020_trip_booking_email_lookup.sql
+-- Lets the public booking form resolve the server-generated trip booking UUID
+-- from its own reference + email so the acknowledgement function can derive
+-- the recipient from the stored row. No booking details are exposed.
+-- ===========================================================================
+
+create or replace function public.trip_booking_id_for_email(p_ref text, p_email text)
+returns uuid
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select tb.id
+  from public.trip_bookings tb
+  where upper(trim(tb.booking_ref)) = upper(trim(p_ref))
+    and lower(trim(coalesce(tb.email, ''))) = lower(trim(coalesce(p_email, '')))
+  limit 1;
+$$;
+
+revoke all on function public.trip_booking_id_for_email(text, text) from public;
+grant execute on function public.trip_booking_id_for_email(text, text) to anon, authenticated, service_role;
+
+notify pgrst, 'reload schema';
+
+
+-- ===== 0021_admin_user_summaries.sql =====
+-- Admin user summary fields and last-login tracking.
+-- Additive and replay-safe.
+
+alter table public.profiles add column if not exists last_login_at timestamptz;
+
+create or replace function public.sync_profile_last_login()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if old.last_sign_in_at is distinct from new.last_sign_in_at
+     and new.last_sign_in_at is not null then
+    update public.profiles
+    set last_login_at = new.last_sign_in_at
+    where id = new.id;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists sync_profile_last_login on auth.users;
+create trigger sync_profile_last_login
+  after update on auth.users
+  for each row execute function public.sync_profile_last_login();
+
+notify pgrst, 'reload schema';
+
+

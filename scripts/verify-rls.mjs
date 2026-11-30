@@ -82,6 +82,19 @@ await check('anon cannot read enquiries', 'denied', () =>
 await check('anon cannot read business_settings', 'denied', () =>
   denied(anon.from('business_settings').select('id').limit(1)));
 
+await check('anon cannot read email_delivery_logs', 'denied', () =>
+  denied(anon.from('email_delivery_logs').select('id').limit(1)));
+
+await check('anon cannot read user_activity', 'denied', () =>
+  denied(anon.from('user_activity').select('id').limit(1)));
+
+await check('anon cannot call log_user_activity', 'denied', () =>
+  denied(anon.rpc('log_user_activity', {
+    p_user_id: '00000000-0000-0000-0000-000000000000',
+    p_event_type: 'login',
+    p_title: 'Probe',
+  })));
+
 await check('anon cannot update vehicles', 'denied', () =>
   denied(anon.from('vehicles').update({ active: false }).eq('id', '00000000-0000-0000-0000-000000000000')));
 
@@ -96,6 +109,12 @@ await check('service can read bookings', 'allowed', () =>
 
 await check('service can read enquiries', 'allowed', () =>
   allowed(service.from('enquiries').select('id').limit(1)));
+
+await check('service can read email_delivery_logs', 'allowed', () =>
+  allowed(service.from('email_delivery_logs').select('id').limit(1)));
+
+await check('service can read user_activity', 'allowed', () =>
+  allowed(service.from('user_activity').select('id').limit(1)));
 
 console.log('');
 console.log(failures === 0 ? 'RLS smoke checks passed.' : `${failures} RLS check(s) failed.`);

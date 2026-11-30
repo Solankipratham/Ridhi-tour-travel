@@ -10,6 +10,7 @@ import { Alert } from '@/components/ui';
 import { normaliseIndianMobile, cn } from '@/lib/utils';
 import { TRAVEL_IMAGE_BACKGROUND } from '@/lib/imageFallbacks';
 import { supabase } from '@/lib/supabase';
+import { requestEmail } from '@/lib/email';
 
 /**
  * Travel enquiry section — inserts into the bookings pipeline as an
@@ -25,6 +26,7 @@ export function EnquirySection() {
   const business = useBusiness();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [destination, setDestination] = useState('');
   const [message, setMessage] = useState('');
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
@@ -37,13 +39,18 @@ export function EnquirySection() {
     if (name.trim().length < 2) return setError('Please enter your name.');
     const e164 = normaliseIndianMobile(phone);
     if (!e164) return setError('Please enter a valid Indian mobile number.');
+    const cleanEmail = email.trim().toLowerCase();
+    if (cleanEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) return setError('Please enter a valid email address.');
     if (message.trim().length < 10) return setError('Please tell us a little more (min. 10 characters).');
 
     setStatus('sending');
     try {
+      const enquiryId = crypto.randomUUID();
       const { error: insertError } = await supabase.from('enquiries').insert({
+        id: enquiryId,
         name: name.trim(),
         phone: e164,
+        email: cleanEmail || null,
         destination: destination.trim() || null,
         message: message.trim(),
       });
@@ -58,6 +65,9 @@ export function EnquirySection() {
         return;
       }
 
+      if (cleanEmail) {
+        void requestEmail('send-query-email', { enquiryId, eventType: 'enquiry_received' });
+      }
       setStatus('sent');
     } catch {
       setStatus('error');
@@ -150,6 +160,20 @@ export function EnquirySection() {
                 required
               />
             </div>
+          </div>
+
+          <div className="mt-4">
+            <label htmlFor="enq-email" className="label">Email address (for a written reply)</label>
+            <input
+              id="enq-email"
+              className="input"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              autoComplete="email"
+              maxLength={254}
+            />
           </div>
 
           <div className="mt-4">

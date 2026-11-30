@@ -39,6 +39,8 @@ const REQUIRED_TABLES = [
   'site_content',
   'booking_services',
   'home_fare_vehicles',
+  'email_delivery_logs',
+  'user_activity',
 ];
 
 function clean(message) {

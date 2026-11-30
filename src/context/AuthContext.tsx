@@ -12,16 +12,17 @@ import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { normaliseIndianMobile } from '@/lib/utils';
 import { NO_ACCOUNT_EMAIL_MESSAGE, NO_ACCOUNT_PHONE_MESSAGE } from '@/lib/authMessages';
+import { recordUserActivity } from '@/lib/activity';
 import type { NotificationPref, Profile, UserRole } from '@/types';
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const PASSWORD_MIN = 8;
 const PASSWORD_MAX = 72;
 
-/** The live project may be configured for 6 or 8 digits; accept both. */
+/** Supabase Auth is configured for six-digit email/SMS OTPs. */
 export const OTP_MIN_LENGTH = 6;
-export const OTP_MAX_LENGTH = 8;
-const OTP_RE = /^\d{6,8}$/;
+export const OTP_MAX_LENGTH = 6;
+const OTP_RE = /^\d{6}$/;
 
 /**
  * Cooldown state for OTP resend (client-side UX; server enforces real limits).
@@ -443,6 +444,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { error: 'Sign in failed. Please try again.' };
     }
     debugAuth('password-login', 'request:ok');
+    const { data } = await supabase.auth.getUser();
+    if (data.user) {
+      void recordUserActivity({
+        userId: data.user.id,
+        eventType: 'login',
+        title: 'Signed in',
+        description: 'Signed in with email and password.',
+      });
+    }
     return { error: null };
   }, []);
 
@@ -519,7 +529,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       flow?: Extract<OtpFlow, 'registration' | 'login' | 'recovery'>;
     }) => {
       if (!OTP_RE.test(token)) {
-        return { error: `Enter the ${OTP_MIN_LENGTH}- to ${OTP_MAX_LENGTH}-digit code` };
+        return { error: `Enter the ${OTP_MIN_LENGTH}-digit code` };
       }
 
       const otpType = method === 'phone'
@@ -550,6 +560,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { error: mapVerifyError(error) };
       }
       debugAuth('verify', 'result', { flow, otpType, status: 'ok' });
+      if (flow === 'login') {
+        const { data } = await supabase.auth.getUser();
+        if (data.user) {
+          void recordUserActivity({
+            userId: data.user.id,
+            eventType: 'login',
+            title: 'Signed in',
+            description: `Signed in with a ${method} verification code.`,
+          });
+        }
+      }
       return { error: null };
     },
     [],
@@ -644,7 +665,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const verifyLinkedOtp = useCallback(
     async ({ method, identifier, token }: { method: AuthMethod; identifier: string; token: string }): Promise<VerifyResult> => {
       if (!OTP_RE.test(token)) {
-        return { error: `Enter the ${OTP_MIN_LENGTH}- to ${OTP_MAX_LENGTH}-digit code` };
+        return { error: `Enter the ${OTP_MIN_LENGTH}-digit code` };
       }
 
       const otpType = method === 'phone' ? 'phone_change' : 'email_change';
@@ -704,6 +725,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .eq('id', user.id);
 
       if (error) return { error: 'Could not save changes. Please try again.' };
+      void recordUserActivity({
+        userId: user.id,
+        eventType: 'profile_updated',
+        title: 'Profile updated',
+        description: 'Account profile details were changed.',
+      });
       await loadProfile(user.id);
       return { error: null };
     },
@@ -711,10 +738,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    const userId = user?.id ?? (await supabase.auth.getUser()).data.user?.id;
+    if (userId) {
+      void recordUserActivity({
+        userId,
+        eventType: 'logout',
+        title: 'Signed out',
+        description: 'Signed out of the account.',
+      });
+    }
     await supabase.auth.signOut();
     setProfile(null);
     setRole('customer');
-  }, []);
+  }, [user]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

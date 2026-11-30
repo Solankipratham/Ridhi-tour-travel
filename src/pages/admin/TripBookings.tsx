@@ -5,6 +5,7 @@ import {
   ChevronLeft, ChevronRight, CheckCircle2, CarFront, UserRound,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { requestEmail } from '@/lib/email';
 import { AdminHeader } from './AdminLayout';
 import { Alert, EmptyState, StatusBadge } from '@/components/ui';
 import { cn, formatDate } from '@/lib/utils';
@@ -18,6 +19,19 @@ type Row = Record<string, any>;
 const PAGE_SIZE = 10;
 const STATUSES = ['new_enquiry', 'pending', 'pending_quotation', 'quoted', 'confirmed', 'driver_assigned', 'vehicle_assigned', 'in_progress', 'completed', 'cancelled'];
 const PAYMENT_STATUSES = ['unpaid', 'partial', 'paid', 'failed', 'refunded'];
+
+const STATUS_EMAIL_EVENT: Record<string, 'booking_request_received' | 'booking_confirmed' | 'booking_updated' | 'booking_cancelled'> = {
+  new_enquiry: 'booking_request_received',
+  confirmed: 'booking_confirmed',
+  driver_assigned: 'booking_confirmed',
+  vehicle_assigned: 'booking_confirmed',
+  in_progress: 'booking_confirmed',
+  cancelled: 'booking_cancelled',
+};
+
+function statusEmailEvent(status: string) {
+  return STATUS_EMAIL_EVENT[status] ?? 'booking_updated';
+}
 
 export default function AdminTripBookings() {
   const business = useBusiness();
@@ -121,6 +135,12 @@ export default function AdminTripBookings() {
       return;
     }
     setSuccess('Booking updated.');
+    const emailEvent = statusEmailEvent(form.status);
+    void requestEmail('send-booking-email', {
+      bookingId: selected.id,
+      bookingSource: 'trip',
+      eventType: emailEvent,
+    });
     setSelected(null);
     await load();
   };

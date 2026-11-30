@@ -10,7 +10,7 @@
 // ---------------------------------------------------------------------------
 
 import { createClient, type SupabaseClient, type User } from 'npm:@supabase/supabase-js@2';
-import { timingSafeEqualHex, hmacSha256Hex } from './crypto.ts';
+import { timingSafeEqualHex, hmacSha256Hex, sha256Hex } from './crypto.ts';
 
 export interface AuthContext {
   user: User;
@@ -89,6 +89,18 @@ export async function requireAdmin(
     throw new AuthError('Insufficient permissions', 403);
   }
   return ctx;
+}
+
+/**
+ * Internal service-to-service calls use the service-role key as a bearer
+ * token. Compare digests so the secret itself is never compared in a way that
+ * leaks length or prefix information.
+ */
+export async function isServiceCaller(req: Request): Promise<boolean> {
+  const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
+  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!token || !key) return false;
+  return timingSafeEqualHex(await sha256Hex(token), await sha256Hex(key));
 }
 
 // ---------------------------------------------------------------------------

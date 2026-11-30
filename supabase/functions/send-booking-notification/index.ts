@@ -16,7 +16,7 @@ import { handleCors, errorResponse, jsonResponse } from '../_shared/cors.ts';
 import { requireUser, AuthError, serviceClient } from '../_shared/auth.ts';
 import { parseOrThrow, notifySchema, ValidationError } from '../_shared/validation.ts';
 import { sendBookingSms } from '../_shared/sms.ts';
-import { sendEmail, bookingEmailTemplate, escapeHtml } from '../_shared/email.ts';
+import { invokeInternal } from '../_shared/internal-invoke.ts';
 import { rateLimit, clientKey } from '../_shared/ratelimit.ts';
 import { logger } from '../_shared/log.ts';
 
@@ -44,36 +44,28 @@ interface ProfileRow {
   email_verified: boolean;
 }
 
-const TYPE_COPY: Record<string, { heading: string; line: (b: BookingRow) => string }> = {
-  booking_received: {
-    heading: 'Booking received',
-    line: () => 'We have received your booking request. Complete the payment to confirm your seat.',
-  },
-  payment_successful: {
-    heading: 'Payment received',
-    line: () => 'Your payment was received successfully. We are confirming your booking now.',
-  },
-  booking_confirmed: {
-    heading: 'Booking confirmed 🎉',
-    line: () => 'Your booking is confirmed. Have a wonderful trip!',
-  },
-  booking_cancelled: {
-    heading: 'Booking cancelled',
-    line: () => 'Your booking has been cancelled. Any applicable refund will be processed shortly.',
-  },
-  payment_receipt: {
-    heading: 'Payment receipt',
-    line: () => 'Attached is the receipt for your payment. Keep it for your records.',
-  },
-  refund_update: {
-    heading: 'Refund update',
-    line: () => 'Your refund has been initiated. It usually settles within 5-7 working days.',
-  },
-  booking_update: {
-    heading: 'Booking update',
-    line: () => 'There is an important update to your booking. Please check your account.',
-  },
-};
+/** Legacy notification types map to the shared branded booking templates. */
+type BookingEmailEvent =
+  | 'booking_request_received'
+  | 'booking_confirmed'
+  | 'booking_updated'
+  | 'booking_cancelled'
+  | 'invoice';
+
+function toEmailEvent(type: string): BookingEmailEvent {
+  switch (type) {
+    case 'booking_received':
+      return 'booking_request_received';
+    case 'booking_confirmed':
+      return 'booking_confirmed';
+    case 'booking_cancelled':
+      return 'booking_cancelled';
+    case 'payment_receipt':
+      return 'invoice';
+    default:
+      return 'booking_updated';
+  }
+}
 
 Deno.serve(async (req: Request) => {
   const cors = handleCors(req);
@@ -113,6 +105,10 @@ Deno.serve(async (req: Request) => {
     }
     const input = parseOrThrow(notifySchema, body);
 
+    if (input.force && !isServiceKey && callerRole !== 'admin' && callerRole !== 'super_admin') {
+      return errorResponse('Insufficient permissions', 403, origin, 'insufficient_permissions');
+    }
+
     const svc = serviceClient();
 
     const { data: booking, error: bookingError } = await svc
@@ -141,11 +137,6 @@ Deno.serve(async (req: Request) => {
     const pref = profile?.notification_pref ?? 'both';
     const channels: Array<'sms' | 'email'> =
       pref === 'both' ? ['sms', 'email'] : pref === 'sms' ? ['sms'] : ['email'];
-
-    const copy = TYPE_COPY[input.type] ?? TYPE_COPY.booking_update;
-    const siteUrl = Deno.env.get('SITE_URL') ?? 'https://riddhitravels.in';
-    const packageTitle =
-      (booking.packages as { title?: string } | null)?.title ?? 'your tour package';
 
     const results: Record<string, string> = {};
 
@@ -222,29 +213,17 @@ Deno.serve(async (req: Request) => {
         await finalizeLog(svc, logId, result.ok, result.error ?? null, result.messageId ?? null);
         results.sms = result.ok ? 'sent' : 'failed';
       } else {
-        const html = bookingEmailTemplate({
-          title: copy.line(booking as BookingRow),
-          heading: copy.heading,
-          lines: [
-            { label: 'Booking reference', value: booking.booking_ref },
-            { label: 'Package', value: packageTitle },
-            { label: 'Travel dates', value: `${fmt(booking.travel_date)} → ${fmt(booking.return_date)}` },
-            { label: 'Travellers', value: String(booking.travellers) },
-            { label: 'Amount', value: `₹${Number(booking.amount).toLocaleString('en-IN')}` },
-            { label: 'Status', value: statusLabel },
-          ],
-          ctaLabel: 'View booking',
-          ctaHref: `${siteUrl}/account/bookings/${booking.id}`,
+        // Email delivery is owned by send-booking-email so every path uses
+        // the same branded template, delivery log and activity events.
+        const ok = await invokeInternal('send-booking-email', {
+          bookingId: booking.id,
+          bookingSource: 'package',
+          eventType: toEmailEvent(input.type),
+          eventId: logId ?? undefined,
+          force: input.force,
         });
-        const result = await sendEmail({
-          to: booking.email,
-          subject: `${booking.booking_ref} — ${html.subject}`,
-          text: html.text,
-          html: html.html,
-          tag: input.type,
-        });
-        await finalizeLog(svc, logId, result.ok, result.error ?? null, result.id ?? null);
-        results.email = result.ok ? 'sent' : 'failed';
+        await finalizeLog(svc, logId, ok, ok ? null : 'booking_email_failed', null);
+        results.email = ok ? 'sent' : 'failed';
       }
     }
 
@@ -345,11 +324,5 @@ function maskEmail(e: string): string {
   return `${user.slice(0, 2)}***@${domain}`;
 }
 
-function fmt(dateStr: string): string {
-  const d = new Date(`${dateStr}T00:00:00Z`);
-  if (Number.isNaN(d.getTime())) return dateStr;
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-}
-
-// escapeHtml re-exported for templates that need extra interpolation safety.
-export { escapeHtml };
+// escapeHtml remains available from the shared template module.
+export { escapeHtml } from '../_shared/email.ts';

@@ -6,6 +6,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { requestEmail } from '@/lib/email';
 import {
   BOOKING_TYPES, bookingTypeLabel, submitTripBooking, saveReceipt, todayISO,
   validateTripBooking, type BookingType, type TripBookingInput,
@@ -350,6 +351,22 @@ export function BookingWidget({
       return;
     }
     saveReceipt(result.receipt);
+    if (payload.email.trim()) {
+      void supabase
+        .rpc('trip_booking_id_for_email', {
+          p_ref: result.receipt.bookingRef,
+          p_email: payload.email.trim(),
+        })
+        .then(({ data: bookingId }) => {
+          if (bookingId) {
+            void requestEmail('send-booking-email', {
+              bookingId,
+              bookingSource: 'trip',
+              eventType: 'booking_request_received',
+            });
+          }
+        });
+    }
     setDone(true);
     window.setTimeout(() => navigate('/booking/confirmation'), 450);
   };

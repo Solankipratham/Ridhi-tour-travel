@@ -1,18 +1,40 @@
 // ---------------------------------------------------------------------------
 // _shared/email.ts — transactional email via Resend (server-side only).
-// The API key lives exclusively in Supabase Edge Function secrets.
+// The API key and sender identities live exclusively in Edge Function secrets.
+// No hardcoded sender address is used: an unverified domain must be configured
+// explicitly before any message is sent.
 // ---------------------------------------------------------------------------
 
 import { logger } from './log.ts';
+
+export {
+  bookingEmailTemplate,
+  escapeHtml,
+  renderEmail,
+} from './email-templates.ts';
+export type {
+  EmailLine,
+  EmailTemplateData,
+  EmailTemplateKey,
+  RenderedEmail,
+} from './email-templates.ts';
+
+import type { RenderedEmail } from './email-templates.ts';
 
 export interface SendEmailInput {
   to: string;
   subject: string;
   /** Plain-text body (always provided for deliverability). */
   text: string;
-  /** Sanitised HTML — caller must never interpolate untrusted HTML. */
+  /** Sanitised HTML produced by the shared template system. */
   html?: string;
   tag?: string;
+  /** Selects an optional function-specific From secret. */
+  fromKind?: EmailFromKind;
+  /** Resend idempotency key; callers should derive this from stable, safe IDs. */
+  idempotencyKey?: string;
+  /** Optional reply-to address, normally SUPPORT_EMAIL. */
+  replyTo?: string;
 }
 
 export interface EmailResult {
@@ -21,29 +43,54 @@ export interface EmailResult {
   error?: string;
 }
 
-const ESCAPES: Record<string, string> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;',
-};
+export type EmailFromKind = 'default' | 'booking' | 'support';
 
-/** Escape untrusted strings before placing them in HTML email templates. */
-export function escapeHtml(value: unknown): string {
-  return String(value ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c] ?? c);
+function env(name: string): string {
+  return String(Deno.env.get(name) ?? '').trim();
 }
 
-const BRAND = 'Riddhi Tour & Travels';
+/** Resolve the configured From header. Never falls back to a hardcoded domain. */
+export function resolveFrom(kind: EmailFromKind = 'default'): string | null {
+  const specific =
+    kind === 'booking'
+      ? env('BOOKING_EMAIL_FROM')
+      : kind === 'support'
+        ? env('SUPPORT_EMAIL_FROM')
+        : '';
+  return specific || env('EMAIL_FROM') || null;
+}
+
+export function getSupportEmail(): string {
+  return env('SUPPORT_EMAIL');
+}
+
+export function getAdminEmails(): string[] {
+  return [...new Set(
+    env('ADMIN_EMAIL')
+      .split(',')
+      .map((value) => value.trim().toLowerCase())
+      .filter((value) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)),
+  )];
+}
+
+export function getSiteUrl(): string {
+  return env('SITE_URL').replace(/\/$/, '');
+}
 
 export async function sendEmail(input: SendEmailInput): Promise<EmailResult> {
-  const apiKey = Deno.env.get('RESEND_API_KEY');
+  const apiKey = env('RESEND_API_KEY');
   if (!apiKey) {
     logger.warn('email', 'RESEND_API_KEY not configured; skipping send');
     return { ok: false, error: 'email_not_configured' };
   }
 
-  const from = Deno.env.get('EMAIL_FROM') ?? `${BRAND} <bookings@riddhitravels.in>`;
+  const from = resolveFrom(input.fromKind ?? 'default');
+  if (!from) {
+    logger.warn('email', 'EMAIL_FROM not configured; skipping send');
+    return { ok: false, error: 'email_from_not_configured' };
+  }
+
+  const replyTo = input.replyTo || getSupportEmail() || undefined;
 
   try {
     const res = await fetch('https://api.resend.com/emails', {
@@ -51,14 +98,16 @@ export async function sendEmail(input: SendEmailInput): Promise<EmailResult> {
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
+        ...(input.idempotencyKey ? { 'Idempotency-Key': input.idempotencyKey.slice(0, 200) } : {}),
       },
       body: JSON.stringify({
         from,
         to: [input.to],
-        subject: input.subject,
+        subject: input.subject.slice(0, 300),
         text: input.text,
         ...(input.html ? { html: input.html } : {}),
-        ...(input.tag ? { tags: [{ name: 'category', value: input.tag }] } : {}),
+        ...(replyTo ? { reply_to: replyTo } : {}),
+        ...(input.tag ? { tags: [{ name: 'category', value: input.tag.slice(0, 60) }] } : {}),
       }),
       signal: AbortSignal.timeout(15_000),
     });
@@ -70,77 +119,31 @@ export async function sendEmail(input: SendEmailInput): Promise<EmailResult> {
       return { ok: true, id: json.id };
     }
 
-    logger.error('email', 'resend_rejected', { status: res.status, message: json.message });
-    return { ok: false, error: String(json.message ?? 'provider_error').slice(0, 200) };
+    const reason = String(json.message ?? 'provider_error').slice(0, 200);
+    logger.error('email', 'resend_rejected', { status: res.status, reason, tag: input.tag });
+    return { ok: false, error: reason };
   } catch (err) {
     logger.error('email', 'resend_request_failed', { err: (err as Error).name });
     return { ok: false, error: 'provider_unreachable' };
   }
 }
 
-// ---------------------------------------------------------------------------
-// Branded templates — all interpolations pass through escapeHtml().
-// ---------------------------------------------------------------------------
-
-function shell(title: string, bodyHtml: string): string {
-  return `<!doctype html><html><body style="margin:0;padding:0;background:#f4f6fa;font-family:Arial,Helvetica,sans-serif">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6fa;padding:24px 0">
-    <tr><td align="center">
-      <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e3e9f3">
-        <tr><td style="background:#0a1729;padding:20px 28px">
-          <span style="color:#ffffff;font-size:18px;font-weight:bold">${BRAND}</span>
-          <span style="color:#c9962f;font-size:18px;font-weight:bold"> • </span>
-          <span style="color:#c9962f;font-size:13px;letter-spacing:1px">riddhitravels.in</span>
-        </td></tr>
-        <tr><td style="padding:28px">
-          <h1 style="margin:0 0 16px;font-size:20px;color:#0a1729">${escapeHtml(title)}</h1>
-          ${bodyHtml}
-        </td></tr>
-        <tr><td style="background:#f2f5fa;padding:18px 28px;font-size:12px;color:#6d8bbc">
-          © ${new Date().getFullYear()} ${BRAND} · This is a transactional message regarding your booking.
-        </td></tr>
-      </table>
-    </td></tr>
-  </table></body></html>`;
-}
-
-export function bookingEmailTemplate(input: {
-  title: string;
-  heading: string;
-  lines: Array<{ label: string; value: string }>;
-  ctaLabel?: string;
-  ctaHref?: string;
-}): { subject: string; text: string; html: string } {
-  const rows = input.lines
-    .map(
-      (l) =>
-        `<tr><td style="padding:8px 0;color:#4a6ba3;font-size:13px">${escapeHtml(l.label)}</td>` +
-        `<td style="padding:8px 0;color:#0a1729;font-size:14px;font-weight:bold;text-align:right">${escapeHtml(l.value)}</td></tr>`,
-    )
-    .join('');
-
-  const cta = input.ctaHref
-    ? `<p style="margin:24px 0 0"><a href="${escapeHtml(input.ctaHref)}" style="background:#c9962f;color:#0a1729;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px">${escapeHtml(input.ctaLabel ?? 'View booking')}</a></p>`
-    : '';
-
-  const html = shell(
-    input.heading,
-    `<p style="color:#2c4170;font-size:14px;line-height:1.6">Dear traveller,</p>
-     <p style="color:#2c4170;font-size:14px;line-height:1.6">${escapeHtml(input.title)}</p>
-     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e3e9f3;border-bottom:1px solid #e3e9f3;margin-top:8px">${rows}</table>
-     ${cta}`,
-  );
-
-  const text = [
-    `${BRAND}`,
-    '',
-    `Dear traveller,`,
-    input.title,
-    '',
-    ...input.lines.map((l) => `${l.label}: ${l.value}`),
-    '',
-    'Need help? Reply to this email or WhatsApp us.',
-  ].join('\n');
-
-  return { subject: input.heading, text, html };
+/** Send a rendered shared template with one consistent provider call. */
+export async function sendRenderedEmail(options: {
+  to: string;
+  rendered: RenderedEmail;
+  tag: string;
+  fromKind?: EmailFromKind;
+  idempotencyKey?: string;
+}): Promise<EmailResult> {
+  return sendEmail({
+    to: options.to,
+    subject: options.rendered.subject,
+    text: options.rendered.text,
+    html: options.rendered.html,
+    tag: options.tag,
+    fromKind: options.fromKind,
+    replyTo: getSupportEmail() || undefined,
+    idempotencyKey: options.idempotencyKey,
+  });
 }

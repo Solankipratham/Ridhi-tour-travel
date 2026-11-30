@@ -6,7 +6,7 @@ import {
   Bell, Settings, LogOut, ShieldCheck, ExternalLink, Menu, X, Search,
   CarFront, UserRound, BriefcaseBusiness, Tags, Images, Star, FileText,
   Route, ChevronRight, CalendarCheck2, BarChart3, HelpCircle, CircleDollarSign, Inbox,
-  ChevronDown, PanelLeftClose, PanelLeftOpen,
+  ChevronDown, PanelLeftClose, PanelLeftOpen, History, Mail,
 } from 'lucide-react';
 import { Seo } from '@/components/Seo';
 import { BrandLogo } from '@/components/BrandLogo';
@@ -43,6 +43,8 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: 'Customers',
     items: [
       { to: '/admin/customers', label: 'Customers', icon: Users },
+      { to: '/admin/users', label: 'User accounts', icon: UserRound },
+      { to: '/admin/activity', label: 'Activity timeline', icon: History },
       { to: '/admin/corporate', label: 'Corporate clients', icon: BriefcaseBusiness },
     ],
   },
@@ -64,6 +66,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { to: '/admin/content', label: 'Website content', icon: FileText },
       { to: '/admin/faqs', label: 'FAQs', icon: HelpCircle },
       { to: '/admin/notifications', label: 'Notifications', icon: Bell },
+      { to: '/admin/email-logs', label: 'Email logs', icon: Mail },
       { to: '/admin/settings', label: 'Settings', icon: Settings },
     ],
   },

@@ -249,7 +249,10 @@ describe('AuthContext real Supabase flows', () => {
     await act(async () => {
       await result.current.signInWithPassword('asha@example.com', PASSWORD);
     });
-    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.rpc).toHaveBeenCalledWith('log_user_activity', expect.objectContaining({
+      p_event_type: 'login',
+      p_user_id: 'user-1',
+    }));
     expect(mocks.auth.signInWithPassword).toHaveBeenCalledWith({
       email: 'asha@example.com',
       password: PASSWORD,
@@ -276,10 +279,10 @@ describe('AuthContext real Supabase flows', () => {
     });
 
     await act(async () => {
-      await result.current.verifyOtp({ method: 'email', identifier: 'asha@example.com', token: '12345678', flow: 'registration' });
+      await result.current.verifyOtp({ method: 'email', identifier: 'asha@example.com', token: '123456', flow: 'registration' });
     });
     expect(mocks.auth.verifyOtp).toHaveBeenLastCalledWith({
-      email: 'asha@example.com', token: '12345678', type: 'signup',
+      email: 'asha@example.com', token: '123456', type: 'signup',
     });
 
     await act(async () => {
@@ -301,12 +304,12 @@ describe('AuthContext real Supabase flows', () => {
     const { result } = await renderAuth();
     await act(async () => {
       expect(await result.current.verifyOtp({ method: 'email', identifier: 'a@example.com', token: '123' })).toEqual({
-        error: 'Enter the 6- to 8-digit code',
+        error: 'Enter the 6-digit code',
       });
     });
     await act(async () => {
       expect(await result.current.verifyOtp({ method: 'email', identifier: 'a@example.com', token: '123456789' })).toEqual({
-        error: 'Enter the 6- to 8-digit code',
+        error: 'Enter the 6-digit code',
       });
     });
     expect(mocks.auth.verifyOtp).not.toHaveBeenCalled();

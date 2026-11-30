@@ -8,6 +8,7 @@ import { useBusiness } from '@/context/SettingsContext';
 import { contactNumbers, telHref } from '@/lib/constants';
 import { normaliseIndianMobile } from '@/lib/utils';
 import { supabase } from '@/lib/supabase';
+import { requestEmail } from '@/lib/email';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import {
   enquiryFormMessage,
@@ -88,9 +89,12 @@ function ContactForm() {
     if (waReady) window.open(waHref, '_blank', 'noopener,noreferrer');
 
     setStatus('sending');
+    const enquiryId = crypto.randomUUID();
     const { error: err } = await supabase.from('enquiries').insert({
+      id: enquiryId,
       name: form.name.trim(),
       phone,
+      email: form.email.trim().toLowerCase() || null,
       destination: form.destination.trim() || null,
       message,
     });
@@ -102,6 +106,9 @@ function ContactForm() {
         ? 'We could not save this right now, but your WhatsApp enquiry is ready — please send the prefilled message there.'
         : 'We could not save this right now. Please try again or call us using the numbers on this page.');
       return;
+    }
+    if (form.email.trim()) {
+      void requestEmail('send-query-email', { enquiryId, eventType: 'enquiry_received' });
     }
     setStatus('sent');
   };

@@ -17,6 +17,7 @@ import { parseOrThrow, createOrderSchema, ValidationError } from '../_shared/val
 import { createOrder } from '../_shared/razorpay.ts';
 import { rateLimit, clientKey } from '../_shared/ratelimit.ts';
 import { logger } from '../_shared/log.ts';
+import { invokeInternal } from '../_shared/internal-invoke.ts';
 
 const SCOPE = 'create-booking-order';
 
@@ -179,6 +180,14 @@ Deno.serve(async (req: Request) => {
       entity_type: 'booking',
       entity_id: booking.id,
       metadata: { booking_ref: booking.booking_ref, amount },
+    });
+
+    // Best-effort automation: request acknowledgement + admin alert.
+    await invokeInternal('send-booking-email', {
+      bookingId: booking.id,
+      bookingSource: 'package',
+      eventType: 'booking_request_received',
+      eventId: booking.id,
     });
 
     logger.info(SCOPE, 'order created', { ref: booking.booking_ref, amount });
