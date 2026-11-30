@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" role="img" aria-label="Illustration of a road trip through the mountains">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1b2b"/>
+      <stop offset="0.55" stop-color="#183b52"/>
+      <stop offset="1" stop-color="#c9a96e"/>
+    </linearGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e9e2d4"/>
+      <stop offset="1" stop-color="#b9ae99"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="675" fill="url(#sky)"/>
+  <circle cx="965" cy="135" r="64" fill="#f4dca8" opacity="0.85"/>
+  <path d="M0 420 L190 245 L320 360 L470 190 L660 400 L810 270 L1010 430 L1200 315 L1200 675 L0 675 Z" fill="#0f2b3c" opacity="0.92"/>
+  <path d="M0 480 L160 360 L300 455 L500 300 L700 470 L900 345 L1200 505 L1200 675 L0 675 Z" fill="#1e4b5f" opacity="0.96"/>
+  <path d="M510 675 C535 550 555 485 645 430 C735 485 755 550 780 675 Z" fill="url(#road)"/>
+  <path d="M645 445 L645 480 M640 515 L640 560 M632 605 L632 660" stroke="#8c806d" stroke-width="8" stroke-linecap="round" opacity="0.75"/>
+  <path d="M0 610 C180 565 330 590 500 620 C700 655 900 610 1200 565 L1200 675 L0 675 Z" fill="#0a1b27" opacity="0.72"/>
+  <g transform="translate(548 495)">
+    <rect x="0" y="18" width="190" height="62" rx="22" fill="#f8f4ea"/>
+    <path d="M38 18 L62 -22 H140 L166 18 Z" fill="#c9a96e"/>
+    <rect x="48" y="0" width="90" height="28" rx="10" fill="#17384c" opacity="0.85"/>
+    <circle cx="48" cy="82" r="18" fill="#0b1b2b"/>
+    <circle cx="142" cy="82" r="18" fill="#0b1b2b"/>
+    <circle cx="48" cy="82" r="7" fill="#c9a96e"/>
+    <circle cx="142" cy="82" r="7" fill="#c9a96e"/>
+  </g>
+  <text x="60" y="92" fill="#f8f4ea" font-family="Georgia, serif" font-size="46" opacity="0.92">Riddhi Tour &amp; Travels</text>
+  <text x="62" y="132" fill="#c9a96e" font-family="Arial, sans-serif" font-size="22" letter-spacing="4" opacity="0.88">JOURNEYS FROM AHMEDABAD</text>
+</svg>

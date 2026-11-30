@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" role="img" aria-labelledby="title">
+  <title id="title">Mini bus illustration</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B1B32"/><stop offset="1" stop-color="#1B2F4D"/></linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F5F7FA"/><stop offset="1" stop-color="#AABBD0"/></linearGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#bg)"/>
+  <path d="M0 755 Q800 660 1600 755 V1000 H0Z" fill="#142A46" opacity=".75"/>
+  <path d="M0 790 Q800 695 1600 790" fill="none" stroke="#C9A96E" stroke-width="5" opacity=".35"/>
+  <g transform="translate(90 145)">
+    <path d="M100 430 V210 Q100 170 145 168 H1240 Q1300 172 1320 235 L1375 430 Q1415 452 1415 505 V610 H1300 V530 H215 V610 H95 V505 Q78 462 100 430Z" fill="url(#body)"/>
+    <path d="M150 212 H1240 Q1275 215 1292 250 L1328 405 H130 V245 Q130 215 150 212Z" fill="#0B1B32" opacity=".88"/>
+    <path d="M350 215 V405 M550 215 V405 M750 215 V405 M950 215 V405 M1150 215 V405" stroke="#C9A96E" stroke-width="10" opacity=".75"/>
+    <path d="M110 455 H1395" stroke="#0B1B32" stroke-width="14" opacity=".3"/>
+    <circle cx="330" cy="610" r="92" fill="#0B1B32"/><circle cx="330" cy="610" r="46" fill="#C9A96E"/>
+    <circle cx="1225" cy="610" r="92" fill="#0B1B32"/><circle cx="1225" cy="610" r="46" fill="#C9A96E"/>
+  </g>
+</svg>

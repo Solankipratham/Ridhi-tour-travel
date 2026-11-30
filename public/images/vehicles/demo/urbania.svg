@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" role="img" aria-labelledby="title">
+  <title id="title">Urbania illustration</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B1B32"/><stop offset="1" stop-color="#1B3248"/></linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F8F8F5"/><stop offset="1" stop-color="#B9BEBC"/></linearGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#bg)"/>
+  <path d="M0 760 Q800 665 1600 760 V1000 H0Z" fill="#142A46" opacity=".75"/>
+  <path d="M0 795 Q800 700 1600 795" fill="none" stroke="#C9A96E" stroke-width="5" opacity=".35"/>
+  <g transform="translate(140 165)">
+    <path d="M110 430 V250 Q110 205 165 200 H1070 Q1135 205 1160 265 L1215 430 Q1250 450 1250 500 V600 H1145 V525 H210 V600 H105 V505 Q85 462 110 430Z" fill="url(#body)"/>
+    <path d="M165 245 H1070 Q1105 248 1122 280 L1160 405 H145 V270 Q145 248 165 245Z" fill="#0B1B32" opacity=".88"/>
+    <path d="M355 250 V405 M545 250 V405 M735 250 V405 M925 250 V405" stroke="#C9A96E" stroke-width="9" opacity=".75"/>
+    <path d="M120 455 H1230" stroke="#0B1B32" stroke-width="14" opacity=".3"/>
+    <circle cx="335" cy="600" r="88" fill="#0B1B32"/><circle cx="335" cy="600" r="44" fill="#C9A96E"/>
+    <circle cx="1080" cy="600" r="88" fill="#0B1B32"/><circle cx="1080" cy="600" r="44" fill="#C9A96E"/>
+  </g>
+</svg>

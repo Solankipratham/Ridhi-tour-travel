@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" role="img" aria-labelledby="title">
+  <title id="title">Sleeper bus illustration</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B1B32"/><stop offset="1" stop-color="#1B2F4D"/></linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F5F7FA"/><stop offset="1" stop-color="#AABBD0"/></linearGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#bg)"/>
+  <path d="M0 740 Q800 640 1600 740 V1000 H0Z" fill="#142A46" opacity=".75"/>
+  <path d="M0 778 Q800 678 1600 778" fill="none" stroke="#C9A96E" stroke-width="5" opacity=".35"/>
+  <g transform="translate(70 115)">
+    <path d="M95 440 V185 Q95 145 140 143 H1305 Q1370 147 1390 215 L1445 440 Q1490 462 1490 520 V630 H1370 V545 H220 V630 H90 V520 Q74 475 95 440Z" fill="url(#body)"/>
+    <path d="M145 187 H1305 Q1340 190 1358 227 L1395 415 H125 V223 Q125 190 145 187Z" fill="#0B1B32" opacity=".9"/>
+    <path d="M330 205 h135 v70 h-135z M540 205 h135 v70 h-135z M750 205 h135 v70 h-135z M960 205 h135 v70 h-135z M1170 205 h100 v70 h-100z" fill="#C9A96E" opacity=".55"/>
+    <path d="M330 320 h135 v72 h-135z M540 320 h135 v72 h-135z M750 320 h135 v72 h-135z M960 320 h135 v72 h-135z M1170 320 h100 v72 h-100z" fill="#F5F7FA" opacity=".5"/>
+    <path d="M110 465 H1470" stroke="#0B1B32" stroke-width="14" opacity=".3"/>
+    <circle cx="330" cy="630" r="96" fill="#0B1B32"/><circle cx="330" cy="630" r="48" fill="#C9A96E"/>
+    <circle cx="1290" cy="630" r="96" fill="#0B1B32"/><circle cx="1290" cy="630" r="48" fill="#C9A96E"/>
+  </g>
+</svg>

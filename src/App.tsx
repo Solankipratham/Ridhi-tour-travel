@@ -1,0 +1,273 @@
+import { Suspense, lazy, useEffect, type ReactNode } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Navbar } from '@/components/Navbar';
+import { Footer } from '@/components/Footer';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { PageLoader } from '@/components/ui';
+import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { SettingsProvider } from '@/context/SettingsContext';
+import { FloatingWhatsApp } from '@/components/FloatingWhatsApp';
+import { MobileStickyCta } from '@/components/MobileStickyCta';
+
+// Route-level code splitting
+const Home = lazy(() => import('@/pages/Home'));
+const About = lazy(() => import('@/pages/About'));
+const Packages = lazy(() => import('@/pages/Packages'));
+const DomesticTours = lazy(() => import('@/pages/DomesticTours'));
+const InternationalTours = lazy(() => import('@/pages/InternationalTours'));
+const Destinations = lazy(() => import('@/pages/Destinations'));
+const PackageDetails = lazy(() => import('@/pages/PackageDetails'));
+const Contact = lazy(() => import('@/pages/Contact'));
+const FAQ = lazy(() => import('@/pages/FAQ'));
+const Privacy = lazy(() => import('@/pages/Privacy'));
+const Terms = lazy(() => import('@/pages/Terms'));
+const CancellationRefund = lazy(() => import('@/pages/CancellationRefund'));
+const NotFound = lazy(() => import('@/pages/NotFound'));
+
+const Booking = lazy(() => import('@/pages/Booking'));
+const BookingConfirmation = lazy(() => import('@/pages/BookingConfirmation'));
+const TrackBooking = lazy(() => import('@/pages/TrackBooking'));
+const Fleet = lazy(() => import('@/pages/Fleet'));
+const VehicleDetails = lazy(() => import('@/pages/VehicleDetails'));
+const Corporate = lazy(() => import('@/pages/Corporate'));
+const Gallery = lazy(() => import('@/pages/Gallery'));
+const Reviews = lazy(() => import('@/pages/Reviews'));
+
+const Login = lazy(() => import('@/pages/auth/Login'));
+const VerifyOtp = lazy(() => import('@/pages/auth/VerifyOtp'));
+const Register = lazy(() => import('@/pages/auth/Register'));
+
+const AccountLayout = lazy(() => import('@/pages/account/AccountLayout'));
+const AccountOverview = lazy(() => import('@/pages/account/Overview'));
+const AccountProfile = lazy(() => import('@/pages/account/Profile'));
+const AccountBookings = lazy(() => import('@/pages/account/Bookings'));
+const AccountHistory = lazy(() => import('@/pages/account/History'));
+const BookingDetail = lazy(() => import('@/pages/account/BookingDetail'));
+const AccountPayments = lazy(() => import('@/pages/account/Payments'));
+const AccountSettings = lazy(() => import('@/pages/account/Settings'));
+const AccountUpcoming = lazy(() => import('@/pages/account/Upcoming'));
+const AccountHelp = lazy(() => import('@/pages/account/Help'));
+
+const AdminLogin = lazy(() => import('@/pages/admin/AdminLogin'));
+const AdminResetPassword = lazy(() => import('@/pages/admin/AdminResetPassword'));
+const AdminLayout = lazy(() => import('@/pages/admin/AdminLayout'));
+const AdminDashboard = lazy(() => import('@/pages/admin/Dashboard'));
+const AdminBookings = lazy(() => import('@/pages/admin/Bookings'));
+const AdminPackages = lazy(() => import('@/pages/admin/Packages'));
+const AdminDestinations = lazy(() => import('@/pages/admin/Destinations'));
+const AdminCustomers = lazy(() => import('@/pages/admin/Customers'));
+const AdminEnquiries = lazy(() => import('@/pages/admin/Enquiries'));
+const AdminPayments = lazy(() => import('@/pages/admin/Payments'));
+const AdminNotifications = lazy(() => import('@/pages/admin/Notifications'));
+const AdminSettings = lazy(() => import('@/pages/admin/Settings'));
+const AdminTripBookings = lazy(() => import('@/pages/admin/TripBookings'));
+const AdminFleet = lazy(() => import('@/pages/admin/Fleet'));
+const AdminDrivers = lazy(() => import('@/pages/admin/Drivers'));
+const AdminCorporate = lazy(() => import('@/pages/admin/Corporate'));
+const AdminPricing = lazy(() => import('@/pages/admin/Pricing'));
+const AdminGallery = lazy(() => import('@/pages/admin/Gallery'));
+const AdminReviews = lazy(() => import('@/pages/admin/Reviews'));
+const AdminBookingServices = lazy(() => import('@/pages/admin/BookingServices'));
+const AdminContent = lazy(() => import('@/pages/admin/Content'));
+const AdminFaqs = lazy(() => import('@/pages/admin/Faqs'));
+const AdminHomeFares = lazy(() => import('@/pages/admin/HomeFares'));
+const AdminReports = lazy(() => import('@/pages/admin/Reports'));
+
+/** Public chrome for marketing pages. */
+function PublicLayout({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex min-h-screen flex-col">
+      <Navbar />
+      <main className="flex-1 pb-20 md:pb-0">{children}</main>
+      <Footer />
+      <MobileStickyCta />
+      <FloatingWhatsApp />
+    </div>
+  );
+}
+
+function ScrollToTop() {
+  const { pathname, hash } = useLocation();
+
+  useEffect(() => {
+    if (hash) {
+      const el = document.querySelector(hash);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+    }
+    window.scrollTo(0, 0);
+  }, [pathname, hash]);
+
+  return null;
+}
+
+/** Requires a signed-in customer. */
+function RequireAuth({ children }: { children: ReactNode }) {
+  const { user, loading, profileLoading } = useAuth();
+  const location = useLocation();
+
+  if (loading || profileLoading) return <PageLoader label="Checking your session" />;
+  if (!user) {
+    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+  }
+  return <>{children}</>;
+}
+
+/**
+ * Admin gate. The role is read from the DATABASE via AuthContext (which
+ * queries user_roles with the user's own JWT — RLS allows reading only your
+ * own row). Client-side gating is UX only: every admin Edge Function
+ * independently re-checks the role server-side, and all admin tables are
+ * protected by RLS.
+ */
+function RequireAdmin({ children }: { children: ReactNode }) {
+  const { user, role, loading, profileLoading } = useAuth();
+  const location = useLocation();
+
+  if (loading || profileLoading) return <PageLoader label="Verifying permissions" />;
+  if (!user) return <Navigate to="/admin/login" replace state={{ from: location.pathname }} />;
+  if (role !== 'admin' && role !== 'super_admin') {
+    return <Navigate to="/admin/login" replace state={{ denied: true, from: location.pathname }} />;
+  }
+  return <>{children}</>;
+}
+
+export function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <SettingsProvider>
+        <ErrorBoundary>
+          <Suspense fallback={<PageLoader />}>
+            <Routes>
+              {/* ---- Auth (no public chrome) ---- */}
+              <Route path="/login" element={<Login />} />
+              <Route path="/register" element={<Register />} />
+              <Route path="/verify-otp" element={<VerifyOtp />} />
+
+              {/* ---- Admin (independent chrome + independent login) ---- */}
+              <Route path="/admin/login" element={<AdminLogin />} />
+              <Route path="/admin/reset-password" element={<AdminResetPassword />} />
+              <Route
+                path="/admin"
+                element={
+                  <RequireAdmin>
+                    <AdminLayout />
+                  </RequireAdmin>
+                }
+              >
+                <Route index element={<AdminDashboard />} />
+                <Route path="bookings" element={<AdminBookings />} />
+                <Route path="packages" element={<AdminPackages />} />
+                <Route path="destinations" element={<AdminDestinations />} />
+                <Route path="customers" element={<AdminCustomers />} />
+                <Route path="enquiries" element={<AdminEnquiries />} />
+                <Route path="payments" element={<AdminPayments />} />
+                <Route path="notifications" element={<AdminNotifications />} />
+                <Route path="settings" element={<AdminSettings />} />
+                <Route path="trip-bookings" element={<AdminTripBookings />} />
+                <Route path="fleet" element={<AdminFleet />} />
+                <Route path="drivers" element={<AdminDrivers />} />
+                <Route path="corporate" element={<AdminCorporate />} />
+                <Route path="pricing" element={<AdminPricing />} />
+                <Route path="gallery" element={<AdminGallery />} />
+                <Route path="reviews" element={<AdminReviews />} />
+                <Route path="booking-services" element={<AdminBookingServices />} />
+                <Route path="content" element={<AdminContent />} />
+                <Route path="faqs" element={<AdminFaqs />} />
+                <Route path="home-fares" element={<AdminHomeFares />} />
+                <Route path="reports" element={<AdminReports />} />
+              </Route>
+
+              {/* ---- Customer account ---- */}
+              <Route
+                path="/account"
+                element={
+                  <RequireAuth>
+                    <AccountLayout />
+                  </RequireAuth>
+                }
+              >
+                <Route index element={<AccountOverview />} />
+                <Route path="bookings" element={<AccountBookings />} />
+                <Route path="bookings/:id" element={<BookingDetail />} />
+                <Route path="upcoming" element={<AccountUpcoming />} />
+                <Route path="history" element={<AccountHistory />} />
+                <Route path="profile" element={<AccountProfile />} />
+                <Route path="edit-profile" element={<AccountProfile />} />
+                <Route path="payments" element={<AccountPayments />} />
+                <Route path="settings" element={<AccountSettings />} />
+                <Route path="help" element={<AccountHelp />} />
+              </Route>
+
+              {/* ---- Public site ---- */}
+              <Route
+                path="/"
+                element={
+                  <PublicLayout>
+                    <Home />
+                  </PublicLayout>
+                }
+              />
+              {[
+                { path: '/book', el: <Booking /> },
+                { path: '/booking/confirmation', el: <BookingConfirmation /> },
+                { path: '/track', el: <TrackBooking /> },
+                { path: '/fleet', el: <Fleet /> },
+                { path: '/fleet/sedan', el: <Fleet categorySlug="sedan" /> },
+                { path: '/fleet/suv', el: <Fleet categorySlug="suv" /> },
+                { path: '/fleet/urbania', el: <Fleet categorySlug="urbania" /> },
+                { path: '/fleet/tempo-traveller', el: <Fleet categorySlug="tempo-traveller" /> },
+                { path: '/fleet/minibus', el: <Fleet categorySlug="minibus" /> },
+                { path: '/fleet/luxury-bus', el: <Fleet categorySlug="luxury-bus" /> },
+                { path: '/fleet/luxury-coaches', el: <Fleet categorySlug="luxury-coaches" /> },
+                { path: '/fleet/sleeper-bus', el: <Fleet categorySlug="sleeper-bus" /> },
+                { path: '/fleet/:slug', el: <VehicleDetails /> },
+                { path: '/corporate', el: <Corporate /> },
+                { path: '/gallery', el: <Gallery /> },
+                { path: '/reviews', el: <Reviews /> },
+                { path: '/about', el: <About /> },
+                { path: '/packages', el: <Packages /> },
+                { path: '/domestic-tours', el: <DomesticTours /> },
+                { path: '/international-tours', el: <InternationalTours /> },
+                { path: '/destinations', el: <Destinations /> },
+                { path: '/packages/:slug', el: <PackageDetails /> },
+                { path: '/contact', el: <Contact /> },
+                { path: '/faq', el: <FAQ /> },
+                { path: '/privacy-policy', el: <Privacy /> },
+                { path: '/terms-and-conditions', el: <Terms /> },
+                { path: '/cancellation-refund-policy', el: <CancellationRefund /> },
+              ].map(({ path, el }) => (
+                <Route
+                  key={path}
+                  path={path}
+                  element={
+                    <PublicLayout>
+                      <ScrollToTop />
+                      {el}
+                    </PublicLayout>
+                  }
+                />
+              ))}
+
+              <Route
+                path="*"
+                element={
+                  <PublicLayout>
+                    <ScrollToTop />
+                    <NotFound />
+                  </PublicLayout>
+                }
+              />
+            </Routes>
+          </Suspense>
+        </ErrorBoundary>
+        </SettingsProvider>
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}
+
+export default App;

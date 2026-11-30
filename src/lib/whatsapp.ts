@@ -1,0 +1,255 @@
+/**
+ * Central WhatsApp configuration, URL builder and message templates.
+ *
+ * Public enquiry CTAs use a single WhatsApp Business number. It is deliberately
+ * blank until the business supplies that number: while blank, every WhatsApp
+ * action renders as a disabled "coming soon" control. The two personal mobile
+ * numbers are published as tel: links only on the Contact page and in the
+ * footer — they are never used as WhatsApp destinations.
+ */
+
+export const WHATSAPP_SETTINGS_KEYS = {
+  businessNumber: 'whatsapp_business_number',
+  legacyNumber: 'whatsapp',
+  floatingButton: 'whatsapp_floating_enabled',
+} as const;
+
+/** Shown on every WhatsApp control while the business number is blank. */
+export const WHATSAPP_UNAVAILABLE_LABEL = 'WhatsApp enquiries coming soon';
+
+/**
+ * Personal numbers published for direct calls only. Even if an admin enters
+ * one of these into the WhatsApp setting, no wa.me link will be generated.
+ */
+const PERSONAL_CALL_DIGITS = new Set(['919685380100', '919106453735']);
+
+type SettingsLike = Record<string, string | undefined> | {
+  get?: (key: string) => string | undefined;
+  [key: string]: unknown;
+};
+
+function settingValue(settings: SettingsLike | undefined, key: string): string | undefined {
+  if (!settings) return undefined;
+  if (key in settings) {
+    const value = (settings as Record<string, unknown>)[key];
+    if (typeof value === 'string') return value;
+  }
+  const get = (settings as { get?: (key: string) => string | undefined }).get;
+  return typeof get === 'function' ? get(key) : undefined;
+}
+
+/**
+ * Normalises an Indian mobile to the `91XXXXXXXXXX` digits wa.me expects.
+ * Invalid values return an empty string so no fabricated link is produced.
+ */
+export function whatsappDigits(value: string | undefined | null): string {
+  const digits = String(value ?? '').replace(/\D/g, '');
+  if (/^[6-9]\d{9}$/.test(digits)) return `91${digits}`;
+  if (/^0[6-9]\d{9}$/.test(digits)) return `91${digits.slice(1)}`;
+  if (/^91[6-9]\d{9}$/.test(digits)) return digits;
+  return '';
+}
+
+function businessWhatsappDigits(value: string | undefined | null): string {
+  const digits = whatsappDigits(value);
+  return digits && !PERSONAL_CALL_DIGITS.has(digits) ? digits : '';
+}
+
+/**
+ * Resolves the one WhatsApp Business number from CMS settings or the optional
+ * VITE_WHATSAPP_BUSINESS_NUMBER fallback. Blank means "not configured yet".
+ */
+export function resolveWhatsappNumber(settings?: SettingsLike, fallback?: string): string {
+  return businessWhatsappDigits(settingValue(settings, WHATSAPP_SETTINGS_KEYS.businessNumber))
+    || businessWhatsappDigits(settingValue(settings, WHATSAPP_SETTINGS_KEYS.legacyNumber))
+    || businessWhatsappDigits(fallback);
+}
+
+/**
+ * Builds a prefilled wa.me link. Returns an empty string until a WhatsApp
+ * Business number is configured, which makes callers render a disabled control.
+ */
+export function whatsappLink(message: string, number?: string | null): string {
+  const digits = businessWhatsappDigits(number);
+  if (!digits) return '';
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
+export function isWhatsappLink(href: string): boolean {
+  return href.startsWith('https://wa.me/');
+}
+
+/** True for stored CMS values such as `true`, `1`, `yes` and `on`. */
+export function whatsappSettingEnabled(value: string | undefined, fallback: boolean): boolean {
+  if (value === undefined || value === null || String(value).trim() === '') return fallback;
+  return /^(true|1|yes|on|enabled)$/i.test(String(value).trim());
+}
+
+export function resolveFloatingButton(settings?: SettingsLike): boolean {
+  return whatsappSettingEnabled(settingValue(settings, WHATSAPP_SETTINGS_KEYS.floatingButton), true);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Message builders                                                           */
+/* -------------------------------------------------------------------------- */
+
+export interface VehicleEnquiryDetails {
+  vehicle: string;
+  tripType?: string;
+  pickupLocation?: string;
+  destination?: string;
+  travelDate?: string;
+  passengers?: string | number;
+}
+
+/**
+ * The exact vehicle enquiry template. Unknown trip details are left as the
+ * prompts shown in the supplied example; the vehicle name is always populated
+ * from the clicked card or selected form value.
+ */
+export function vehicleEnquiryMessage(details: VehicleEnquiryDetails): string {
+  return [
+    'Hello Riddhi Tour & Travels,',
+    '',
+    'I would like to enquire about booking the following vehicle:',
+    '',
+    `Vehicle: ${details.vehicle.trim() || '[Vehicle]'}`,
+    `Trip Type: ${details.tripType?.trim() || 'Outstation'}`,
+    `Pickup Location: ${details.pickupLocation?.trim() || '[Pickup location]'}`,
+    `Destination: ${details.destination?.trim() || '[Destination]'}`,
+    `Travel Date: ${details.travelDate?.trim() || '[Date]'}`,
+    `Passengers: ${String(details.passengers ?? '').trim() || '[Number]'}`,
+    '',
+    'Please share availability and the final quotation.',
+    '',
+    'Thank you.',
+  ].join('\n');
+}
+
+const SERVICE_MESSAGES = {
+  corporate: 'Hello, I would like to enquire about corporate travel services. Please share your packages and pricing.',
+  round_trip: 'Hello, I am planning an outstation trip. Please help me with vehicle availability, pricing and booking.',
+  airport_pickup: 'Hello, I need airport pickup/drop service. Please contact me regarding availability and pricing.',
+  airport_drop: 'Hello, I need airport pickup/drop service. Please contact me regarding availability and pricing.',
+  local_rental: 'Hello, I am interested in booking a city tour. Please share available options and pricing.',
+} as const;
+
+export const SERVICE_WHATSAPP_MESSAGES: Readonly<Record<string, string>> = SERVICE_MESSAGES;
+
+/** Returns the exact copy for the four published services, with a safe fallback. */
+export function serviceEnquiryMessage(codeOrTitle: string): string {
+  const code = codeOrTitle.trim().toLowerCase();
+  if (code === 'corporate') return SERVICE_MESSAGES.corporate;
+  if (code === 'round_trip') return SERVICE_MESSAGES.round_trip;
+  if (code === 'airport_pickup' || code === 'airport_drop') return SERVICE_MESSAGES.airport_pickup;
+  if (code === 'local_rental') return SERVICE_MESSAGES.local_rental;
+
+  if (/corporate|business travel/.test(code)) return SERVICE_MESSAGES.corporate;
+  if (/outstation|round trip/.test(code)) return SERVICE_MESSAGES.round_trip;
+  if (/airport|pickup.*drop|transfer/.test(code)) return SERVICE_MESSAGES.airport_pickup;
+  if (/city tour|local|sightseeing/.test(code)) return SERVICE_MESSAGES.local_rental;
+
+  return `Hello Riddhi Tour & Travels, I would like to enquire about ${codeOrTitle.trim() || 'your services'}. Please share availability and pricing.`;
+}
+
+export function packageEnquiryMessage(title: string): string {
+  return `Hello Riddhi Tour & Travels, I'm interested in the package: ${title}. Could you share more details?`;
+}
+
+export function destinationEnquiryMessage(name: string): string {
+  return `Hello Riddhi Tour & Travels, I would like to enquire about trips to ${name}. Please share available packages, vehicle options and pricing.`;
+}
+
+export function genericEnquiryMessage(topic?: string): string {
+  return topic
+    ? `Hello Riddhi Tour & Travels, I would like to enquire about ${topic}.`
+    : 'Hello Riddhi Tour & Travels, I have a travel enquiry.';
+}
+
+/** Structured enquiry form fields shared by the contact and booking forms. */
+export interface EnquiryFormDetails {
+  name: string;
+  phone: string;
+  email?: string;
+  pickupLocation?: string;
+  destination?: string;
+  travelDate?: string;
+  returnDate?: string;
+  passengers?: string | number;
+  vehiclePreference?: string;
+  tripType?: string;
+  additionalMessage?: string;
+}
+
+function present(value: string | number | undefined | null, fallback = '—'): string {
+  const text = String(value ?? '').trim();
+  return text || fallback;
+}
+
+export function enquiryFormMessage(details: EnquiryFormDetails): string {
+  const lines = [
+    'Hello Riddhi Tour & Travels,',
+    '',
+    'I would like to make an enquiry.',
+    '',
+    `Name: ${present(details.name)}`,
+    `Phone: ${present(details.phone)}`,
+  ];
+  if (details.email?.trim()) lines.push(`Email: ${details.email.trim()}`);
+  lines.push(
+    `Pickup Location: ${present(details.pickupLocation)}`,
+    `Destination: ${present(details.destination)}`,
+    `Travel Date: ${present(details.travelDate)}`,
+  );
+  if (details.returnDate?.trim()) lines.push(`Return Date: ${details.returnDate.trim()}`);
+  lines.push(
+    `Passengers: ${present(details.passengers)}`,
+    `Vehicle Preference: ${present(details.vehiclePreference)}`,
+    `Trip Type: ${present(details.tripType)}`,
+  );
+  if (details.additionalMessage?.trim()) lines.push(`Additional Message: ${details.additionalMessage.trim()}`);
+  lines.push('', 'Please share availability and the final quotation.', '', 'Thank you.');
+  return lines.join('\n');
+}
+
+/** Booking-widget submission mapped into the structured enquiry format. */
+export interface BookingEnquiryDetails extends EnquiryFormDetails {
+  bookingType: string;
+  airport?: string;
+  companyName?: string;
+  gstin?: string;
+  notes?: string;
+}
+
+const BOOKING_TYPE_LABELS: Record<string, string> = {
+  one_way: 'One Way',
+  round_trip: 'Outstation / Round Trip',
+  airport_pickup: 'Airport Pickup',
+  airport_drop: 'Airport Drop',
+  local_rental: 'City Tour / Local Rental',
+  tour_package: 'Tour Package',
+  corporate: 'Corporate Travel',
+};
+
+export function bookingEnquiryMessage(details: BookingEnquiryDetails): string {
+  const isAirportPickup = details.bookingType === 'airport_pickup';
+  const message = enquiryFormMessage({
+    name: details.name,
+    phone: details.phone,
+    email: details.email,
+    pickupLocation: isAirportPickup ? details.airport : details.pickupLocation || details.companyName,
+    destination: details.destination,
+    travelDate: details.travelDate,
+    returnDate: details.bookingType === 'round_trip' ? details.returnDate : undefined,
+    passengers: details.passengers,
+    vehiclePreference: details.vehiclePreference,
+    tripType: BOOKING_TYPE_LABELS[details.bookingType] || details.tripType || details.bookingType,
+    additionalMessage: details.additionalMessage || details.notes,
+  });
+
+  const extra = [
+    details.companyName?.trim() ? `Company: ${details.companyName.trim()}` : '',
+    details.gstin?.trim() ? `GSTIN: ${details.gstin.trim()}` : '',
+  ].filter(Boolean);
+  return extra.length ? message.replace('\n\nPlease share availability', `\n${extra.join('\n')}\n\nPlease share availability`) : message;
+}

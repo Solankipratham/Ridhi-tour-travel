@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" role="img" aria-labelledby="title">
+  <title id="title">Luxury coach illustration</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B1B32"/><stop offset="1" stop-color="#1B2F4D"/></linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F5F7FA"/><stop offset="1" stop-color="#AABBD0"/></linearGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#bg)"/>
+  <path d="M0 740 Q800 640 1600 740 V1000 H0Z" fill="#142A46" opacity=".75"/>
+  <path d="M0 778 Q800 678 1600 778" fill="none" stroke="#C9A96E" stroke-width="5" opacity=".35"/>
+  <g transform="translate(70 125)">
+    <path d="M95 430 V190 Q95 150 140 148 H1305 Q1370 152 1390 220 L1445 430 Q1490 452 1490 510 V620 H1370 V535 H220 V620 H90 V510 Q74 465 95 430Z" fill="url(#body)"/>
+    <path d="M145 192 H1305 Q1340 195 1358 232 L1395 405 H125 V228 Q125 195 145 192Z" fill="#0B1B32" opacity=".9"/>
+    <path d="M360 195 V405 M575 195 V405 M790 195 V405 M1005 195 V405 M1220 195 V405" stroke="#C9A96E" stroke-width="10" opacity=".8"/>
+    <path d="M110 455 H1470" stroke="#0B1B32" stroke-width="14" opacity=".3"/>
+    <circle cx="330" cy="620" r="96" fill="#0B1B32"/><circle cx="330" cy="620" r="48" fill="#C9A96E"/>
+    <circle cx="1290" cy="620" r="96" fill="#0B1B32"/><circle cx="1290" cy="620" r="48" fill="#C9A96E"/>
+    <path d="M1450 470 h35 v18 h-35z" fill="#C9A96E"/>
+  </g>
+</svg>

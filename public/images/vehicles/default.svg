@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" role="img" aria-labelledby="title">
+  <title id="title">Vehicle illustration</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B1B32"/><stop offset="1" stop-color="#1B2F4D"/></linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F5F7FA"/><stop offset="1" stop-color="#AABBD0"/></linearGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#bg)"/>
+  <path d="M0 760 Q800 665 1600 760 V1000 H0Z" fill="#142A46" opacity=".75"/>
+  <path d="M0 795 Q800 700 1600 795" fill="none" stroke="#C9A96E" stroke-width="5" opacity=".35"/>
+  <g transform="translate(180 205)">
+    <path d="M105 430 L200 255 Q225 210 290 205 H875 Q950 210 985 265 L1065 430 Q1105 450 1105 500 V590 H1005 V520 H220 V590 H105 V500 Q85 462 105 430Z" fill="url(#body)"/>
+    <path d="M245 260 H875 Q915 263 938 300 L980 405 H195 L225 288 Q232 263 245 260Z" fill="#0B1B32" opacity=".88"/>
+    <path d="M500 263 V405 M700 263 V405" stroke="#C9A96E" stroke-width="10" opacity=".8"/>
+    <path d="M115 450 H1095" stroke="#0B1B32" stroke-width="14" opacity=".3"/>
+    <circle cx="320" cy="590" r="86" fill="#0B1B32"/><circle cx="320" cy="590" r="42" fill="#C9A96E"/>
+    <circle cx="925" cy="590" r="86" fill="#0B1B32"/><circle cx="925" cy="590" r="42" fill="#C9A96E"/>
+  </g>
+</svg>

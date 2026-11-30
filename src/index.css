@@ -1,0 +1,752 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-canvas text-ink font-sans antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    @apply bg-gold-200 text-navy-950;
+  }
+
+  h1, h2, h3, h4 {
+    @apply font-display;
+  }
+
+  /* Consistent, visible keyboard focus for all interactive elements. */
+  :focus-visible {
+    outline: 2px solid #C9A96E;
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}
+
+@layer components {
+  .container-site {
+    @apply mx-auto w-full max-w-[1280px] px-4 sm:px-6 lg:px-8;
+  }
+
+  .btn {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold leading-tight transition-all duration-200 focus-visible:ring-2 focus-visible:ring-gold-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .btn-primary {
+    @apply btn bg-navy-950 text-white shadow-sm hover:bg-navy-800 active:scale-[0.98];
+  }
+
+  .btn-gold {
+    @apply btn bg-gold-400 text-navy-950 shadow-sm hover:bg-gold-300 active:scale-[0.98];
+  }
+
+  .btn-outline {
+    @apply btn border border-line bg-white text-navy-900 hover:border-navy-400 hover:bg-navy-50;
+  }
+
+  .btn-ghost {
+    @apply btn text-navy-700 hover:bg-navy-50;
+  }
+
+  .card {
+    @apply rounded-2xl border border-line bg-white shadow-card transition-all duration-300;
+  }
+
+  .card-hover {
+    @apply card hover:-translate-y-1 hover:shadow-card-hover;
+  }
+
+  .input {
+    @apply w-full rounded-xl border border-line bg-white px-4 py-3 text-sm text-ink placeholder:text-navy-300 transition-colors focus:border-gold-400 focus:outline-none focus:ring-2 focus:ring-gold-100 disabled:bg-navy-50;
+  }
+
+  .input-error {
+    @apply !border-red-400 focus:!ring-red-100;
+  }
+
+  .label {
+    @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-navy-700;
+  }
+
+  .skeleton {
+    @apply animate-shimmer rounded-lg bg-gradient-to-r from-navy-50 via-navy-100 to-navy-50 bg-[length:400px_100%];
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold;
+  }
+
+  .section-title {
+    @apply font-display text-3xl font-semibold leading-tight tracking-tight text-navy-950 sm:text-4xl lg:text-[2.75rem];
+  }
+
+  .section-title-inverse {
+    @apply font-display text-3xl font-semibold leading-tight tracking-tight text-white sm:text-4xl lg:text-[2.75rem];
+  }
+
+  .section-eyebrow {
+    @apply inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-gold-700;
+  }
+
+  .section-eyebrow-inverse {
+    @apply inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-gold-300;
+  }
+
+  /* One scale for each copy role, so paragraphs read consistently across pages. */
+  .lead-copy {
+    @apply text-base leading-relaxed text-navy-600;
+  }
+
+  .body-copy {
+    @apply text-sm leading-relaxed text-navy-600;
+  }
+
+  .muted-copy {
+    @apply text-sm leading-relaxed text-navy-500;
+  }
+
+  .lead-copy-inverse {
+    @apply text-base leading-relaxed text-navy-200;
+  }
+
+  .body-copy-inverse {
+    @apply text-sm leading-relaxed text-navy-300;
+  }
+
+  .hairline {
+    @apply h-px w-full bg-line;
+  }
+
+  .surface-dark {
+    @apply bg-navy-950 text-white;
+  }
+
+  /* Shared navbar / compact control sizes. */
+  .btn-nav {
+    @apply inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold leading-none transition-colors duration-200;
+  }
+
+  .icon-btn {
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line text-navy-800 transition-colors duration-200 hover:bg-navy-50;
+  }
+
+  .btn-compact {
+    @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold leading-tight transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .btn-submit {
+    @apply w-full justify-center py-3;
+  }
+
+  /* Standard section rhythm and containers. */
+  .section-pad {
+    @apply py-16 lg:py-24;
+  }
+
+  .section-pad-compact {
+    @apply py-14 lg:py-20;
+  }
+
+  .container-admin {
+    @apply mx-auto w-full max-w-[1500px] px-4 sm:px-6 lg:px-8;
+  }
+
+  .card-lg {
+    @apply rounded-3xl border border-line bg-white p-6 shadow-card sm:p-8;
+  }
+
+  .chip {
+    @apply shrink-0 rounded-full border border-line bg-white px-4 py-2 text-xs font-semibold text-navy-600 transition-colors hover:border-navy-300 hover:text-navy-900 sm:text-sm;
+  }
+
+  .chip-active {
+    @apply border-navy-950 bg-navy-950 text-white hover:border-navy-950 hover:text-white;
+  }
+
+  /* Horizontal tab rows scroll instead of overflowing narrow screens. */
+  .tab-strip {
+    @apply mb-5 flex gap-2 overflow-x-auto border-b border-line pb-px;
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .tab-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tab-btn {
+    @apply shrink-0 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors;
+  }
+
+  .page-lead {
+    @apply mt-4 max-w-2xl text-sm leading-relaxed text-navy-200 sm:text-base;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Customer portal — premium light theme                              */
+  /* Scoped class names keep public-site styling untouched.             */
+  /* ------------------------------------------------------------------ */
+  .portal-card {
+    @apply rounded-2xl border border-portal-line bg-portal-surface;
+    box-shadow: 0 1px 2px rgba(20, 35, 59, 0.04), 0 10px 28px -20px rgba(20, 35, 59, 0.22);
+  }
+
+  .portal-card-hover {
+    @apply portal-card transition-shadow duration-200;
+  }
+
+  .portal-card-hover:hover {
+    box-shadow: 0 2px 4px rgba(20, 35, 59, 0.05), 0 16px 34px -22px rgba(20, 35, 59, 0.26);
+  }
+
+  .portal-title {
+    @apply font-sans text-xl font-semibold leading-tight text-portal-ink sm:text-2xl lg:text-[28px];
+    letter-spacing: -0.02em;
+  }
+
+  .portal-section-title {
+    @apply font-sans text-lg font-semibold leading-snug text-portal-ink sm:text-xl;
+    letter-spacing: -0.01em;
+  }
+
+  .portal-copy {
+    @apply text-sm leading-relaxed text-portal-muted;
+  }
+
+  .portal-label {
+    @apply text-xs font-medium text-portal-muted;
+  }
+
+  .portal-icon-tile {
+    @apply grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-portal-accent-soft text-portal-accent;
+  }
+
+  .portal-btn {
+    @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold leading-tight transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .portal-btn-primary {
+    @apply portal-btn bg-portal-accent text-white shadow-sm hover:bg-[#28527F];
+  }
+
+  .portal-btn-secondary {
+    @apply portal-btn border border-portal-line bg-portal-surface text-portal-ink hover:border-portal-accent/40 hover:bg-portal-bg;
+  }
+
+  .portal-btn-ghost {
+    @apply portal-btn text-portal-muted hover:bg-portal-bg hover:text-portal-ink;
+  }
+
+  .portal-chip {
+    @apply inline-flex shrink-0 items-center gap-1.5 rounded-full border border-portal-line bg-portal-surface px-3 py-1.5 text-xs font-medium text-portal-muted transition-colors duration-200 hover:border-portal-accent/40 hover:text-portal-accent;
+  }
+
+  .portal-chip-active {
+    @apply border-portal-accent/30 bg-portal-accent-soft text-portal-accent hover:border-portal-accent/30 hover:text-portal-accent;
+  }
+
+  .portal-input {
+    @apply w-full rounded-lg border border-portal-line bg-portal-surface px-3 py-2.5 text-sm text-portal-ink placeholder:text-[#98A2B3] transition-colors focus:border-portal-accent focus:outline-none focus:ring-2 focus:ring-portal-accent/15 disabled:bg-portal-bg;
+  }
+
+  .portal-input-error {
+    @apply !border-portal-danger focus:!ring-portal-danger/15;
+  }
+
+  .portal-badge-verified {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-portal-success-soft px-2.5 py-1 text-[11px] font-semibold text-portal-success;
+  }
+
+  .portal-badge-pending {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-portal-gold-soft px-2.5 py-1 text-[11px] font-semibold text-[#8E6E3C];
+  }
+
+  .portal-empty-art {
+    @apply relative mx-auto mb-4 grid h-16 w-16 place-items-center rounded-full bg-portal-accent-subtle text-portal-accent;
+  }
+
+  .portal-empty-art::before {
+    content: '';
+    @apply absolute inset-[-8px] rounded-full border border-portal-line;
+  }
+
+  /* Admin shell: one viewport, one scroll container. */
+  .admin-scroll,
+  .account-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+    overscroll-behavior: contain;
+  }
+
+  .admin-scroll::-webkit-scrollbar,
+  .account-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .admin-scroll::-webkit-scrollbar-thumb,
+  .account-scroll::-webkit-scrollbar-thumb {
+    background-color: #cbd5e1;
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
+  }
+
+  .admin-scroll::-webkit-scrollbar-track,
+  .account-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .admin-nav-search {
+    @apply w-full rounded-xl border border-white/10 bg-white/5 py-2 pl-9 pr-3 text-xs text-white placeholder:text-navy-400 transition-colors focus:border-gold-400 focus:outline-none focus:ring-2 focus:ring-gold-400/20;
+  }
+
+  .admin-dropdown {
+    @apply absolute right-0 top-[calc(100%+8px)] z-50 w-60 origin-top-right overflow-hidden rounded-xl border border-line bg-white shadow-float;
+  }
+
+  .admin-menu-item {
+    @apply flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-navy-700 transition-colors hover:bg-navy-50 hover:text-navy-950;
+  }
+
+  .admin-page-header {
+    @apply border-b border-line;
+  }
+
+  .admin-kpi {
+    @apply card-hover relative flex min-h-[116px] flex-col justify-between gap-4 p-5;
+  }
+
+  .admin-icon-tile {
+    @apply grid h-11 w-11 shrink-0 place-items-center rounded-xl;
+  }
+
+  .admin-toolbar {
+    @apply flex flex-col gap-3 border-b border-line p-4 lg:flex-row lg:items-center lg:justify-between;
+  }
+
+  .admin-table-wrap {
+    @apply w-full overflow-x-auto;
+  }
+
+  .admin-table {
+    @apply w-full min-w-[640px] border-collapse text-left text-sm;
+  }
+
+  .admin-table thead {
+    @apply bg-navy-50/70 text-[11px] font-bold uppercase tracking-wide text-navy-500;
+  }
+
+  .admin-table th {
+    @apply whitespace-nowrap px-4 py-3;
+  }
+
+  .admin-table td {
+    @apply px-4 py-3 align-middle text-navy-700;
+  }
+
+  .admin-table tbody tr {
+    @apply border-b border-line transition-colors hover:bg-navy-50/50;
+  }
+
+  .admin-table tbody tr:last-child {
+    @apply border-b-0;
+  }
+
+  /* Hero-only design tokens. Kept local so unrelated sections are untouched. */
+  .hero-section {
+    min-height: clamp(520px, 72vh, 760px);
+  }
+
+  .hero-title {
+    @apply font-display font-semibold text-balance;
+    font-size: clamp(2.25rem, 4.6vw, 4rem);
+    line-height: 1.07;
+    letter-spacing: -0.035em;
+  }
+
+  .page-title {
+    @apply font-display font-semibold text-balance;
+    font-size: clamp(1.9rem, 3.4vw, 3rem);
+    line-height: 1.12;
+    letter-spacing: -0.03em;
+  }
+
+  /* Hero multi-device composition. Device frames are CSS; screens load the real site. */
+  .hero-device-showcase {
+    position: relative;
+    width: 100%;
+    max-width: 620px;
+    aspect-ratio: 1.04 / 1;
+    isolation: isolate;
+  }
+
+  .device-layer {
+    position: absolute;
+  }
+
+  .device-float {
+    width: 100%;
+  }
+
+  .device-desktop {
+    left: 2%;
+    top: 1%;
+    width: 94%;
+    z-index: 1;
+  }
+
+  .device-desktop-frame {
+    border: 1px solid rgba(11, 27, 50, 0.18);
+    border-radius: 0.7rem;
+    padding: 3px;
+    background: linear-gradient(145deg, #f4f7fb, #c8d2e0);
+    box-shadow:
+      0 24px 55px -34px rgba(11, 27, 50, 0.55),
+      inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+
+  .device-desktop-screen {
+    container-type: inline-size;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    border-radius: 0.5rem;
+    background: #F7F8FA;
+    box-shadow: inset 0 0 0 1px rgba(11, 27, 50, 0.06);
+  }
+
+  .device-desktop-stand {
+    width: 22%;
+    height: 11px;
+    margin: 0 auto;
+    border-radius: 0 0 8px 8px;
+    background: linear-gradient(180deg, #d6dde7, #9aa8ba);
+    box-shadow: 0 12px 20px -14px rgba(11, 27, 50, 0.55);
+  }
+
+  /* Foreground laptop: lid, aluminum base, perspective keyboard and trackpad. */
+  .device-laptop {
+    position: relative;
+    width: 100%;
+    filter: drop-shadow(0 16px 22px rgba(11, 27, 50, 0.16));
+  }
+
+  .device-laptop-lid {
+    position: relative;
+    border: 1px solid rgba(11, 27, 50, 0.18);
+    border-radius: 0.6rem 0.6rem 0.18rem 0.18rem;
+    padding: 3px;
+    background: linear-gradient(145deg, #f4f7fb, #c8d2e0);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+
+  .device-laptop-camera {
+    position: absolute;
+    left: 50%;
+    top: 1px;
+    z-index: 2;
+    height: 3px;
+    width: 3px;
+    transform: translateX(-50%);
+    border-radius: 999px;
+    background: #9aa8ba;
+  }
+
+  .device-laptop-screen {
+    container-type: inline-size;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    border-radius: 0.35rem;
+    background: white;
+    box-shadow: inset 0 0 0 1px rgba(11, 27, 50, 0.06);
+  }
+
+  .device-laptop-base-wrap {
+    height: clamp(32px, 4.4vw, 44px);
+    margin: 0 -2%;
+    perspective: 520px;
+  }
+
+  .device-laptop-base {
+    position: relative;
+    height: 70px;
+    border-radius: 0 0 0.7rem 0.7rem;
+    background: linear-gradient(180deg, #e6ebf2 0%, #bcc7d6 42%, #8d9db2 100%);
+    transform: rotateX(54deg);
+    transform-origin: top center;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.8),
+      0 10px 18px -12px rgba(11, 27, 50, 0.4);
+  }
+
+  .device-laptop-keyboard {
+    position: absolute;
+    left: 9%;
+    right: 9%;
+    top: 11%;
+    display: grid;
+    gap: 2px;
+  }
+
+  .device-laptop-key-row {
+    display: flex;
+    justify-content: center;
+    gap: 2px;
+  }
+
+  .device-laptop-key {
+    flex: 1 1 0;
+    max-width: 18px;
+    height: 4px;
+    border-radius: 1px;
+    background: linear-gradient(180deg, #3a4e69, #223751);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+  }
+
+  .device-laptop-trackpad {
+    position: absolute;
+    left: 50%;
+    bottom: 4%;
+    width: 22%;
+    height: 30%;
+    transform: translateX(-50%);
+    border-radius: 3px;
+    background: linear-gradient(180deg, #d7dee8, #b6c2d1);
+    box-shadow:
+      inset 0 1px 1px rgba(11, 27, 50, 0.22),
+      0 1px 0 rgba(255, 255, 255, 0.5);
+  }
+
+  .device-laptop-layer {
+    left: 10%;
+    top: 34%;
+    width: 78%;
+    z-index: 3;
+  }
+
+  .device-tablet {
+    right: 0;
+    bottom: 0;
+    width: 38%;
+    z-index: 4;
+  }
+
+  .device-tablet-frame {
+    position: relative;
+    border: 1px solid rgba(11, 27, 50, 0.18);
+    border-radius: 1.35rem;
+    padding: 3px;
+    background: linear-gradient(145deg, #f4f7fb, #c8d2e0);
+    box-shadow:
+      0 26px 60px -36px rgba(11, 27, 50, 0.6),
+      inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+
+  .device-tablet-camera {
+    position: absolute;
+    left: 50%;
+    top: 2px;
+    z-index: 2;
+    height: 3px;
+    width: 3px;
+    transform: translateX(-50%);
+    border-radius: 999px;
+    background: #9aa8ba;
+  }
+
+  .device-tablet-screen {
+    container-type: inline-size;
+    aspect-ratio: 3 / 4;
+    overflow: hidden;
+    border-radius: 1.1rem;
+    background: #F7F8FA;
+    box-shadow: inset 0 0 0 1px rgba(11, 27, 50, 0.06);
+  }
+
+  /* Live-site iframes use a real viewport width, then scale to the screen. */
+  .real-site-frame-shell {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #fff;
+    contain: paint;
+  }
+
+  .real-site-frame {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border: 0;
+    overflow: auto;
+    transform-origin: top left;
+    overscroll-behavior: contain;
+  }
+
+}
+
+@media (min-width: 1280px) {
+  .hero-device-showcase {
+    max-width: 640px;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .hero-device-showcase {
+    max-width: 520px;
+  }
+
+  .device-laptop-layer {
+    left: 9%;
+    top: 33%;
+    width: 80%;
+  }
+
+  .device-tablet {
+    width: 38%;
+  }
+}
+
+/* Tablet: the composition moves below the copy, so it can stay generous. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .hero-device-showcase {
+    max-width: 600px;
+    aspect-ratio: 1.06 / 1;
+  }
+
+  .device-laptop-layer {
+    left: 9%;
+    top: 34%;
+    width: 79%;
+  }
+
+  .device-tablet {
+    width: 38%;
+  }
+}
+
+@media (max-width: 767px) {
+  .hero-device-showcase {
+    max-width: 100%;
+    aspect-ratio: 1.03 / 1;
+  }
+
+  .device-desktop {
+    left: 1%;
+    top: 1%;
+    width: 98%;
+  }
+
+  .device-laptop-layer {
+    left: 6%;
+    top: 33%;
+    width: 88%;
+  }
+
+  .device-tablet {
+    right: 0;
+    bottom: 0;
+    width: 42%;
+  }
+
+  .device-desktop-frame,
+  .device-laptop-lid,
+  .device-tablet-frame {
+    padding: 2px;
+  }
+
+  .device-laptop-base-wrap {
+    height: 30px;
+  }
+
+  .device-laptop-keyboard,
+  .device-laptop-key-row {
+    gap: 1.5px;
+  }
+
+  .device-laptop-key {
+    height: 3.5px;
+  }
+}
+
+@media (max-width: 520px) {
+  .hero-device-showcase {
+    aspect-ratio: 1.08 / 1;
+  }
+
+  .device-tablet {
+    display: none;
+  }
+
+  .device-laptop-layer {
+    left: 5%;
+    top: 32%;
+    width: 90%;
+  }
+
+  .device-laptop-base-wrap {
+    height: 26px;
+  }
+}
+
+@media (max-width: 390px) {
+  .hero-device-showcase {
+    aspect-ratio: 1.1 / 1;
+  }
+
+  .device-laptop-layer {
+    left: 4%;
+    top: 31%;
+    width: 92%;
+  }
+
+  .device-laptop-base-wrap {
+    height: 24px;
+  }
+}
+
+/* Respect reduced-motion preferences (accessibility) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Hide scrollbar on horizontal admin navigation without disabling scroll. */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* Older browsers still get a full-height app shell. */
+.admin-shell,
+.account-shell {
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* Customer portal owns the viewport; only #account-main-content scrolls. */
+html.account-shell-open,
+html.account-shell-open body,
+body.account-shell-open {
+  overflow: hidden !important;
+}
+
+/* Framed hero screens scroll naturally but keep wheel/touch inside the frame. */
+html.embedded-site-frame,
+html.embedded-site-frame body {
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+
+html.embedded-site-frame::-webkit-scrollbar,
+html.embedded-site-frame body::-webkit-scrollbar {
+  display: none;
+}

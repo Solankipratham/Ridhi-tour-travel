@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" role="img" aria-labelledby="title">
+  <title id="title">Sedan Car illustration</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B1B32"/><stop offset="1" stop-color="#10233C"/></linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#27344A"/><stop offset="1" stop-color="#111C2E"/></linearGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#bg)"/>
+  <path d="M0 770 Q800 675 1600 770 V1000 H0Z" fill="#142A46" opacity=".75"/>
+  <path d="M0 805 Q800 712 1600 805" fill="none" stroke="#D8BA72" stroke-width="5" opacity=".35"/>
+  <g transform="translate(190 250)">
+    <path d="M100 420 Q170 380 270 360 L420 245 Q455 220 520 218 H820 Q890 220 930 260 L1040 385 Q1110 402 1120 470 V560 H1020 V505 H220 V565 H105 V485 Q85 440 100 420Z" fill="url(#body)"/>
+    <path d="M315 350 L445 258 Q463 245 500 245 H805 Q842 245 868 270 L945 375 H270Z" fill="#0B1B32" opacity=".88"/>
+    <path d="M610 248 V375 M790 250 V375" stroke="#D8BA72" stroke-width="10" opacity=".8"/>
+    <path d="M110 430 H1110" stroke="#0B1B32" stroke-width="14" opacity=".3"/>
+    <circle cx="330" cy="565" r="80" fill="#0B1B32"/><circle cx="330" cy="565" r="40" fill="#D8BA72"/>
+    <circle cx="910" cy="565" r="80" fill="#0B1B32"/><circle cx="910" cy="565" r="40" fill="#D8BA72"/>
+  </g>
+</svg>
