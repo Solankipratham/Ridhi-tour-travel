@@ -34,7 +34,6 @@ export default function Login() {
     signInWithPassword,
     signInWithEmail,
     signInWithPhone,
-    sendCustomerRecoveryOtp,
     setPassword,
     user,
     loading,
@@ -130,40 +129,6 @@ export default function Login() {
             : result.error,
         );
       }
-    } catch {
-      setError('Something went wrong. Please try again.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const onForgotPassword = async () => {
-    clearMessages();
-    const email = identifier.trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-      setError('Enter your email address first, then request a code.');
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const result = await sendCustomerRecoveryOtp(email);
-      if (result.error) {
-        if (result.error.startsWith('No account found')) setNoAccount(true);
-        setError(result.error);
-        return;
-      }
-      navigate('/verify-otp', {
-        state: {
-          method: 'email',
-          identifier: email,
-          from: '/login',
-          originalFrom: from,
-          passwordReset: true,
-          login: true,
-          notice: 'Enter the recovery code from your email to set a new password.',
-        },
-      });
     } catch {
       setError('Something went wrong. Please try again.');
     } finally {
@@ -406,14 +371,13 @@ export default function Login() {
                     <div className="mt-4">
                       <div className="mb-1.5 flex items-center justify-between gap-3">
                         <label htmlFor="login-password" className="label !mb-0">Password</label>
-                        <button
-                          type="button"
-                          onClick={() => void onForgotPassword()}
-                          disabled={submitting}
-                          className="text-xs font-semibold text-gold-700 hover:underline disabled:opacity-60"
+                        <Link
+                          to="/forgot-password"
+                          state={{ from }}
+                          className="text-xs font-semibold text-gold-700 hover:underline"
                         >
-                          Forgot password? Email me a code
-                        </button>
+                          Forgot password?
+                        </Link>
                       </div>
                       <input
                         id="login-password"

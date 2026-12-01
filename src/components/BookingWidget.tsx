@@ -23,10 +23,7 @@ import { cn } from '@/lib/utils';
 import { Alert } from '@/components/ui';
 import { WhatsAppLink } from '@/components/whatsapp/WhatsAppLink';
 import {
-  bookingEnquiryMessage,
   genericEnquiryMessage,
-  isWhatsappLink,
-  whatsappLink,
   WHATSAPP_UNAVAILABLE_LABEL,
 } from '@/lib/whatsapp';
 import { useBookingServices } from '@/hooks/useSiteContent';
@@ -310,44 +307,14 @@ export function BookingWidget({
       return;
     }
 
-    // Hand off to WhatsApp only when a business number has been configured.
-    // The database save is independent and never claimed as successful unless
-    // the RPC actually succeeds.
-    const message = bookingEnquiryMessage({
-      bookingType: payload.bookingType,
-      name: payload.customerName,
-      phone: payload.phone,
-      email: payload.email,
-      pickupLocation: isAirport && payload.bookingType === 'airport_pickup'
-        ? payload.airport
-        : payload.pickupLocation || payload.companyName,
-      destination: payload.dropLocation,
-      travelDate: payload.travelDate,
-      returnDate: payload.returnDate,
-      passengers: payload.passengers,
-      vehiclePreference: payload.preferredVehicleLabel
-        || selectedDemoVehicle?.name
-        || selectedVehicle?.name
-        || payload.vehicleCategoryLabel
-        || 'Any available vehicle',
-      tripType: bookingTypeLabel(payload.bookingType),
-      additionalMessage: payload.notes,
-      airport: payload.airport,
-      companyName: payload.companyName,
-      gstin: payload.gstin,
-      notes: payload.notes,
-    });
-    const waHref = whatsappLink(message, business.whatsapp);
-    if (isWhatsappLink(waHref)) {
-      window.open(waHref, '_blank', 'noopener,noreferrer');
-    }
-
+    // WhatsApp is NEVER opened automatically. The customer can continue the
+    // same conversation from the confirmation screen after the enquiry is
+    // saved; the database save is independent and never claimed as successful
+    // unless the RPC actually succeeds.
     const result = await submitTripBooking(payload);
     setSubmitting(false);
     if (!result.ok) {
-      setError(isWhatsappLink(waHref)
-        ? `${result.error} Your WhatsApp enquiry is ready — please send the prefilled message there.`
-        : result.error);
+      setError(result.error);
       return;
     }
     saveReceipt(result.receipt);

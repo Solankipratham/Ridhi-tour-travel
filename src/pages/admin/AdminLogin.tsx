@@ -5,21 +5,27 @@ import { ShieldCheck, Lock, ArrowRight, Mail, KeyRound } from 'lucide-react';
 import { Seo } from '@/components/Seo';
 import { BrandLogo } from '@/components/BrandLogo';
 import { Alert } from '@/components/ui';
-import { SITE } from '@/lib/constants';
+import { SITE, isAdminEmail } from '@/lib/constants';
 import { useAuth, OTP_MAX_LENGTH, OTP_MIN_LENGTH } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
+import { fadeUpSmall } from '@/lib/motionVariants';
 
 type Mode = 'password' | 'code';
 type Step = 'identifier' | 'otp';
+
+/** Client-side resend cooldown for the admin sign-in code (seconds). */
+const RESEND_COOLDOWN_SECONDS = 30;
 
 /**
  * Independent admin login route (/admin/login).
  *
  * Primary sign-in is REAL Supabase email/password auth. An email OTP fallback
- * remains available for accounts created without a password. In both cases,
- * access to /admin/* additionally requires an `admin` / `super_admin` row in
- * public.user_roles — a database-assigned role that public signup cannot
- * create. Edge Functions re-check that role server-side.
+ * remains available for accounts created without a password; requesting that
+ * code first checks the central `ADMIN_EMAILS` allowlist and applies a resend
+ * cooldown. In both cases, access to /admin/* additionally requires an
+ * `admin` / `super_admin` row in public.user_roles — a database-assigned role
+ * that public signup cannot create. Edge Functions re-check that role
+ * server-side, so the allowlist is a convenience guard only.
  */
 export default function AdminLogin() {
   const {
@@ -44,6 +50,13 @@ export default function AdminLogin() {
   const [otp, setOtp] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setTimeout(() => setCooldown((value) => Math.max(0, value - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
 
   const isAdmin = role === 'admin' || role === 'super_admin';
   const destination = state?.from?.startsWith('/admin') && state.from !== '/admin/login'
@@ -95,17 +108,44 @@ export default function AdminLogin() {
     }
   };
 
+  /**
+   * Requests a sign-in code. The central allowlist is checked FIRST so only
+   * an authorised administrator address can trigger an OTP email — a public
+   * UX/abuse guard, not the security boundary (see `confirmAdminRole`).
+   */
+  const requestCode = async (): Promise<boolean> => {
+    const target = email.trim().toLowerCase();
+    if (!isAdminEmail(target)) {
+      setError('This email address is not authorised for administrator sign-in.');
+      return false;
+    }
+    const result = await signInWithEmail(target);
+    if (result.error) {
+      setError(result.error);
+      return false;
+    }
+    setCooldown(RESEND_COOLDOWN_SECONDS);
+    setStep('otp');
+    return true;
+  };
+
   const onRequestCode = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
     setBusy(true);
     try {
-      const result = await signInWithEmail(email.trim().toLowerCase());
-      if (result.error) {
-        setError(result.error);
-        return;
-      }
-      setStep('otp');
+      await requestCode();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onResendCode = async () => {
+    if (cooldown > 0 || busy) return;
+    setError('');
+    setBusy(true);
+    try {
+      if (await requestCode()) setOtp('');
     } finally {
       setBusy(false);
     }
@@ -134,9 +174,7 @@ export default function AdminLogin() {
 
       <div className="flex min-h-screen items-center justify-center bg-navy-950 px-5 py-12">
         <motion.div
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45 }}
+          {...fadeUpSmall}
           className="w-full max-w-md rounded-3xl border border-navy-100 bg-white p-7 shadow-2xl sm:p-9"
         >
           <Link to="/" className="mb-6 inline-flex items-center gap-2 text-sm text-navy-500 hover:text-navy-800">
@@ -247,8 +285,16 @@ export default function AdminLogin() {
                 />
               </div>
 
-              <button type="submit" disabled={busy || email.length < 5} className="btn-primary w-full !py-3">
-                {busy ? 'Sending…' : 'Send sign-in code'}
+              <button
+                type="submit"
+                disabled={busy || email.length < 5 || cooldown > 0}
+                className="btn-primary w-full !py-3"
+              >
+                {busy
+                  ? 'Sending…'
+                  : cooldown > 0
+                    ? `Send sign-in code again in ${cooldown}s`
+                    : 'Send sign-in code'}
               </button>
             </form>
           ) : (
@@ -275,6 +321,16 @@ export default function AdminLogin() {
                 className="btn-primary w-full !py-3"
               >
                 {busy ? 'Verifying…' : 'Verify & enter dashboard'}
+              </button>
+
+              <button
+                type="button"
+                onClick={onResendCode}
+                disabled={busy || cooldown > 0}
+                aria-live="polite"
+                className="btn-ghost w-full"
+              >
+                {cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}
               </button>
 
               <button type="button" onClick={() => { setStep('identifier'); setOtp(''); setError(''); }} className="btn-ghost w-full">

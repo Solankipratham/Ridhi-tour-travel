@@ -22,7 +22,18 @@ export type ActivityEvent =
   | 'query_reply_received'
   | 'invoice_generated'
   | 'email_sent'
-  | 'email_failed';
+  | 'email_failed'
+  | 'invite_sent'
+  | 'invitation_accepted'
+  | 'password_changed'
+  | 'email_change_requested'
+  | 'email_changed'
+  | 'phone_changed'
+  | 'identity_linked'
+  | 'identity_unlinked'
+  | 'mfa_factor_added'
+  | 'mfa_factor_removed'
+  | 'reauthentication';
 
 const SENSITIVE_KEYS = new Set([
   'otp',

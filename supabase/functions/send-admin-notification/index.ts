@@ -119,6 +119,25 @@ Deno.serve(async (req: Request) => {
       ];
       relatedEnquiryId = input.enquiryId;
       subjectSuffix = data?.name ?? 'New enquiry';
+    } else if (input.eventType === 'admin_new_review' && input.reviewId) {
+      const { data } = await supabase
+        .from('reviews')
+        .select('customer_name,customer_location,rating,title,text,trip_type,status,created_at')
+        .eq('id', input.reviewId)
+        .maybeSingle();
+      if (!data) {
+        return errorResponse('Review not found', 404, origin, 'review_not_found');
+      }
+      lines = [
+        { label: 'Customer', value: data.customer_name ?? '—' },
+        { label: 'Location', value: data.customer_location || 'Not specified' },
+        { label: 'Rating', value: `${Number(data.rating ?? 0).toFixed(1)} / 5.0` },
+        { label: 'Title', value: data.title || '—' },
+        { label: 'Review', value: String(data.text ?? '').slice(0, 500) },
+        { label: 'Trip type', value: data.trip_type || 'Not specified' },
+        { label: 'Status', value: data.status ?? 'pending' },
+      ];
+      subjectSuffix = data.customer_name ?? 'New review';
     } else {
       return errorResponse('Invalid request', 400, origin, 'validation_error');
     }

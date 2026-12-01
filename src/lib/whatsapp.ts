@@ -3,9 +3,10 @@
  *
  * Public enquiry CTAs use a single WhatsApp Business number. It is deliberately
  * blank until the business supplies that number: while blank, every WhatsApp
- * action renders as a disabled "coming soon" control. The two personal mobile
- * numbers are published as tel: links only on the Contact page and in the
- * footer — they are never used as WhatsApp destinations.
+ * action renders as a disabled "coming soon" control. The two published team
+ * numbers are published as tel: links on the Contact page and in the footer,
+ * and are offered as chat destinations ONLY by the contact popup through
+ * `teamContactLink()` — never by the generic business CTA builders.
  */
 
 export const WHATSAPP_SETTINGS_KEYS = {
@@ -77,6 +78,37 @@ export function whatsappLink(message: string, number?: string | null): string {
 
 export function isWhatsappLink(href: string): boolean {
   return href.startsWith('https://wa.me/');
+}
+
+/**
+ * Default pre-filled text for the team contact popup.
+ * Kept verbatim so every contact card starts the same conversation.
+ */
+export const TEAM_WHATSAPP_MESSAGE =
+  'Hello, I would like to enquire about travel services from Riddhi Tour & Travels.';
+
+/**
+ * Builds a wa.me link for one of the CENTRALLY CONFIGURED team contacts
+ * (`CONTACTS` in `src/lib/constants.ts`).
+ *
+ * Deliberately separate from `whatsappLink()`: that builder guards the single
+ * WhatsApp Business CTA and refuses the published personal call numbers, while
+ * the contact popup intentionally offers those two team members as chat
+ * destinations. Never pass an arbitrary/user-supplied number here — callers
+ * must source the number from `CONTACTS`.
+ */
+export function teamContactLink(message: string, number: string | null | undefined): string {
+  const digits = whatsappDigits(number);
+  if (!digits) return '';
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
+/** `9106453735` → `+91 91064 53735` for display next to a contact card. */
+export function formatWhatsAppNumber(value: string | null | undefined): string {
+  const digits = String(value ?? '').replace(/\D/g, '');
+  if (/^91\d{10}$/.test(digits)) return `+91 ${digits.slice(2, 7)} ${digits.slice(7)}`;
+  if (/^[6-9]\d{9}$/.test(digits)) return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
+  return digits || '—';
 }
 
 /** True for stored CMS values such as `true`, `1`, `yes` and `on`. */
@@ -209,6 +241,35 @@ export function enquiryFormMessage(details: EnquiryFormDetails): string {
   );
   if (details.additionalMessage?.trim()) lines.push(`Additional Message: ${details.additionalMessage.trim()}`);
   lines.push('', 'Please share availability and the final quotation.', '', 'Thank you.');
+  return lines.join('\n');
+}
+
+/**
+ * Post-submission summary that only lists the fields the customer actually
+ * filled in — no placeholder rows for details the form never collected.
+ * Used for the optional "continue on WhatsApp" hand-off after an enquiry.
+ */
+export interface EnquirySummaryDetails {
+  name: string;
+  phone: string;
+  email?: string;
+  destination?: string;
+  message?: string;
+}
+
+export function enquirySummaryMessage(details: EnquirySummaryDetails): string {
+  const lines = [
+    'Hello Riddhi Tour & Travels,',
+    '',
+    'I have submitted an enquiry on your website.',
+    '',
+    `Name: ${present(details.name)}`,
+    `Phone: ${present(details.phone)}`,
+  ];
+  if (details.email?.trim()) lines.push(`Email: ${details.email.trim()}`);
+  if (details.destination?.trim()) lines.push(`Destination: ${details.destination.trim()}`);
+  if (details.message?.trim()) lines.push(`Message: ${details.message.trim()}`);
+  lines.push('', 'Please get in touch with the details.', '', 'Thank you.');
   return lines.join('\n');
 }
 

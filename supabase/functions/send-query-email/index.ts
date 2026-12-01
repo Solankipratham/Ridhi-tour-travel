@@ -106,9 +106,25 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    // The admin alert must never depend on the customer acknowledgement: it
+    // fires here — before recipient validation and before delivery — so every
+    // saved enquiry reaches the admin inbox even when the customer left no
+    // email address or the provider fails afterwards. send-admin-notification
+    // deduplicates per enquiry + recipient and is service-to-service only.
+    if (!isReply) {
+      await invokeInternal('send-admin-notification', {
+        eventType: 'admin_new_enquiry',
+        enquiryId: enquiry.id,
+      });
+    }
+
     const recipient = String(enquiry.email ?? '').trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(recipient)) {
-      return errorResponse('Enquiry has no valid email address', 409, origin, 'missing_recipient');
+      // Nothing to acknowledge. A reply still needs a recipient to deliver to.
+      if (isReply) {
+        return errorResponse('Enquiry has no valid email address', 409, origin, 'missing_recipient');
+      }
+      return jsonResponse({ ok: true, skipped: true, reason: 'no_customer_email' }, 200, origin);
     }
 
     const recipientLimit = rateLimit(
@@ -179,13 +195,6 @@ Deno.serve(async (req: Request) => {
 
     if (!result.ok) {
       return errorResponse('Enquiry email could not be delivered', 502, origin, 'email_delivery_failed');
-    }
-
-    if (!isReply) {
-      await invokeInternal('send-admin-notification', {
-        eventType: 'admin_new_enquiry',
-        enquiryId: enquiry.id,
-      });
     }
 
     return jsonResponse({ ok: true, id: result.id ?? null }, 200, origin);

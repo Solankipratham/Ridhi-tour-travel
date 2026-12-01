@@ -14,6 +14,7 @@ interface EnquiryRow {
   status: string;
   reply_text: string | null;
   replied_at: string | null;
+  internal_notes: string | null;
   created_at: string;
 }
 
@@ -23,7 +24,14 @@ interface ReplyRow {
   created_at: string;
 }
 
-const SELECT = 'id, name, phone, email, destination, message, handled, status, reply_text, replied_at, created_at';
+const SELECT = 'id, name, phone, email, destination, message, handled, status, reply_text, replied_at, internal_notes, created_at';
+
+/** Matches the `enquiries_status_valid` CHECK constraint (migration 0018). */
+const STATUSES = ['new', 'replied', 'handled', 'closed'] as const;
+
+function csvCell(value: unknown): string {
+  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+}
 
 export default function AdminEnquiries() {
   const [rows, setRows] = useState<EnquiryRow[]>([]);
@@ -31,6 +39,10 @@ export default function AdminEnquiries() {
   const [replies, setReplies] = useState<ReplyRow[]>([]);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [notes, setNotes] = useState('');
+  const [saving, setSaving] = useState(false);
   const [reply, setReply] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -77,6 +89,7 @@ export default function AdminEnquiries() {
       return;
     }
     setReply(selected.reply_text ?? '');
+    setNotes(selected.internal_notes ?? '');
     void loadReplies(selected.id);
   }, [selected?.id, loadReplies]);
 
@@ -90,9 +103,11 @@ export default function AdminEnquiries() {
         || (filter === 'pending' && !row.handled)
         || (filter === 'replied' && row.status === 'replied')
         || (filter === 'handled' && row.handled);
-      return matchesText && matchesStatus;
+      const day = row.created_at.slice(0, 10);
+      const matchesDate = (!dateFrom || day >= dateFrom) && (!dateTo || day <= dateTo);
+      return matchesText && matchesStatus && matchesDate;
     });
-  }, [rows, search, filter]);
+  }, [rows, search, filter, dateFrom, dateTo]);
 
   const sendReply = async () => {
     if (!selected) return;
@@ -118,6 +133,48 @@ export default function AdminEnquiries() {
 
     await Promise.all([load(), loadReplies(selected.id)]);
     setSending(false);
+  };
+
+  /** Admin-only patch, guarded server-side by the is_admin() RLS policy. */
+  const persist = async (patch: Record<string, unknown>) => {
+    if (!selected) return;
+    setSaving(true);
+    setError('');
+    const { error: err } = await supabase
+      .from('enquiries')
+      .update(patch)
+      .eq('id', selected.id);
+    if (err) setError(err.message);
+    await load();
+    setSaving(false);
+  };
+
+  const saveNotes = () => void persist({ internal_notes: notes.trim() || null });
+
+  const changeStatus = (status: string) =>
+    void persist({ status, handled: status !== 'new' });
+
+  /** Client-side CSV of the CURRENTLY filtered rows (already admin-gated). */
+  const exportCsv = () => {
+    const header = [
+      'Created', 'Name', 'Phone', 'Email', 'Destination', 'Status', 'Handled',
+      'Message', 'Customer reply', 'Internal notes',
+    ];
+    const body = filtered.map((row) => [
+      row.created_at, row.name, row.phone, row.email ?? '', row.destination ?? '',
+      row.status, row.handled ? 'Yes' : 'No', row.message, row.reply_text ?? '',
+      row.internal_notes ?? '',
+    ].map(csvCell).join(','));
+
+    const blob = new Blob([[header.map(csvCell).join(','), ...body].join('\r\n')], {
+      type: 'text/csv;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `enquiries-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -149,6 +206,47 @@ export default function AdminEnquiries() {
               <option value="replied">Replied</option>
               <option value="handled">Handled</option>
             </select>
+            <input
+              type="date"
+              className="input"
+              value={dateFrom}
+              max={dateTo || undefined}
+              onChange={(event) => setDateFrom(event.target.value)}
+              aria-label="Enquiries from date"
+            />
+            <input
+              type="date"
+              className="input"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={(event) => setDateTo(event.target.value)}
+              aria-label="Enquiries to date"
+            />
+          </div>
+
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-navy-500" aria-live="polite">
+              {filtered.length} of {rows.length} enquiries
+            </p>
+            <div className="flex gap-2">
+              {(dateFrom || dateTo) && (
+                <button
+                  type="button"
+                  onClick={() => { setDateFrom(''); setDateTo(''); }}
+                  className="text-xs font-semibold text-gold-700 hover:underline"
+                >
+                  Clear dates
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={exportCsv}
+                disabled={filtered.length === 0}
+                className="text-xs font-semibold text-navy-600 hover:text-navy-900 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Export CSV
+              </button>
+            </div>
           </div>
 
           {loading ? (
@@ -197,6 +295,49 @@ export default function AdminEnquiries() {
                   {selected.destination && <span>{selected.destination}</span>}
                 </div>
                 <p className="mt-3 whitespace-pre-wrap text-sm text-navy-800">{selected.message}</p>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="enquiry-status" className="label">Status</label>
+                  <select
+                    id="enquiry-status"
+                    className="input"
+                    value={selected.status}
+                    onChange={(event) => changeStatus(event.target.value)}
+                    disabled={saving}
+                  >
+                    {STATUSES.map((status) => (
+                      <option key={status} value={status}>
+                        {status.charAt(0).toUpperCase() + status.slice(1)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex items-end pb-1">
+                  <p className="text-xs leading-relaxed text-navy-500">
+                    {selected.handled ? 'Marked as handled' : 'Awaiting follow-up'}
+                    {selected.replied_at ? ` · replied ${formatDateTime(selected.replied_at)}` : ''}
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="enquiry-notes" className="label">Internal notes</label>
+                <textarea
+                  id="enquiry-notes"
+                  className="input min-h-[90px] resize-y"
+                  value={notes}
+                  onChange={(event) => setNotes(event.target.value)}
+                  maxLength={2000}
+                  placeholder="Private follow-up notes — never emailed to the customer…"
+                />
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                  <button type="button" onClick={saveNotes} disabled={saving} className="btn-outline">
+                    {saving ? 'Saving…' : 'Save notes'}
+                  </button>
+                  <span className="text-xs text-navy-500">Admin only — never sent to the customer.</span>
+                </div>
               </div>
 
               <div>

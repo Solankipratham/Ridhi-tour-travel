@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import {
   Luggage, IndianRupee, Clock, CheckCircle2, XCircle, Users, CarFront,
   UserRound, ArrowRight, AlertCircle, TrendingUp, Inbox, ListChecks,
@@ -10,6 +11,7 @@ import { AdminHeader } from './AdminLayout';
 import { StatusBadge, PageLoader, Alert, EmptyState } from '@/components/ui';
 import { cn, formatINR, formatDate } from '@/lib/utils';
 import { bookingTypeLabel, type BookingType } from '@/lib/booking';
+import { staggerContainer, staggerItem } from '@/lib/motionVariants';
 
 type TripRow = {
   id: string; booking_ref: string; booking_type: string; status: string;
@@ -125,7 +127,12 @@ export default function Dashboard() {
       {error && <div className="mb-5"><Alert type="error">{error}</Alert></div>}
       {!stats ? <PageLoader label="Loading dashboard" /> : (
         <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <motion.div
+            className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+            variants={staggerContainer()}
+            initial="hidden"
+            animate="show"
+          >
             <Kpi icon={AlertCircle} label="New enquiries" value={stats.newEnquiries} tint="bg-amber-50 text-amber-700" to="/admin/trip-bookings" />
             <Kpi icon={Inbox} label="Total enquiries" value={stats.totalEnquiries} tint="bg-gold-50 text-gold-700" to="/admin/enquiries" />
             <Kpi icon={ListChecks} label="Pending enquiries" value={stats.pendingEnquiries} tint="bg-amber-50 text-amber-700" to="/admin/enquiries" />
@@ -140,7 +147,7 @@ export default function Dashboard() {
             <Kpi icon={Users} label="Registered customers" value={stats.totalCustomers} tint="bg-indigo-50 text-indigo-700" to="/admin/customers" />
             <Kpi icon={IndianRupee} label="Package revenue (captured)" value={formatINR(stats.packageRevenue)} tint="bg-emerald-50 text-emerald-700" to="/admin/payments" />
             <Kpi icon={Clock} label="Pending payments" value={stats.pendingPayments} tint="bg-amber-50 text-amber-700" to="/admin/payments" />
-          </div>
+          </motion.div>
 
           <div className="grid gap-5 lg:grid-cols-2">
             <div className="card p-6">
@@ -282,17 +289,19 @@ function Kpi({ icon: Icon, label, value, tint, to }: {
   icon: typeof Luggage; label: string; value: string | number; tint: string; to: string;
 }) {
   return (
-    <Link to={to} className="admin-kpi group">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="truncate text-[11px] font-bold uppercase tracking-[0.12em] text-navy-500">{label}</p>
-          <p className="mt-3 truncate font-display text-[28px] font-semibold leading-none tracking-tight text-navy-950">{value}</p>
+    <motion.div variants={staggerItem} className="h-full">
+      <Link to={to} className="admin-kpi group h-full">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="truncate text-[11px] font-bold uppercase tracking-[0.12em] text-navy-500">{label}</p>
+            <p className="mt-3 truncate font-display text-[28px] font-semibold leading-none tracking-tight text-navy-950">{value}</p>
+          </div>
+          <span className={cn('admin-icon-tile', tint)}><Icon size={19} aria-hidden /></span>
         </div>
-        <span className={cn('admin-icon-tile', tint)}><Icon size={19} aria-hidden /></span>
-      </div>
-      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-navy-400 transition-colors group-hover:text-gold-700">
-        Open <ArrowRight size={13} aria-hidden />
-      </span>
-    </Link>
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-navy-400 transition-colors group-hover:text-gold-700">
+          Open <ArrowRight size={13} aria-hidden />
+        </span>
+      </Link>
+    </motion.div>
   );
 }

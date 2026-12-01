@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CheckCircle2, ClipboardCheck, PhoneCall, MapPin, CalendarDays, Users,
@@ -7,11 +8,12 @@ import { Seo } from '@/components/Seo';
 import { BookingWidget } from '@/components/BookingWidget';
 import { useBusiness } from '@/context/SettingsContext';
 import { bookingTypeLabel, bookingWhatsappMessage, loadReceipt } from '@/lib/booking';
-import { WhatsAppLink } from '@/components/whatsapp/WhatsAppLink';
+import { WhatsAppPopup } from '@/components/whatsapp/WhatsAppPopup';
 
 export default function BookingConfirmation() {
   const receipt = loadReceipt();
   const business = useBusiness();
+  const [waOpen, setWaOpen] = useState(false);
 
   if (!receipt) {
     return (
@@ -85,16 +87,22 @@ export default function BookingConfirmation() {
               <div>
                 <h2 className="font-display text-base font-semibold text-navy-950">Want to message us the details?</h2>
                 <p className="mt-1 text-xs leading-relaxed text-navy-600">
-                  Opens WhatsApp with your booking ID and journey details already filled in.
+                  Pick a team member — WhatsApp opens with your booking ID and journey details
+                  already filled in.
                 </p>
               </div>
-              <WhatsAppLink
-                message={bookingWhatsappMessage(receipt, business.get('business_name'))}
-                number={business.whatsapp}
+              <button
+                type="button"
+                onClick={() => setWaOpen(true)}
                 className="btn w-full bg-[#25D366] text-white hover:bg-[#20bd5c] sm:w-auto"
               >
                 <MessageCircle size={16} aria-hidden /> Open WhatsApp
-              </WhatsAppLink>
+              </button>
+              <WhatsAppPopup
+                open={waOpen}
+                onClose={() => setWaOpen(false)}
+                message={bookingWhatsappMessage(receipt, business.get('business_name'))}
+              />
             </div>
           </div>
 

@@ -10,12 +10,10 @@ import { normaliseIndianMobile } from '@/lib/utils';
 import { supabase } from '@/lib/supabase';
 import { requestEmail } from '@/lib/email';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
-import {
-  enquiryFormMessage,
-  isWhatsappLink,
-  whatsappLink,
-  WHATSAPP_UNAVAILABLE_LABEL,
-} from '@/lib/whatsapp';
+import { enquiryFormMessage } from '@/lib/whatsapp';
+import { WhatsAppIcon } from '@/components/whatsapp/WhatsAppIcon';
+import { WhatsAppPopup } from '@/components/whatsapp/WhatsAppPopup';
+import { fadeUp } from '@/lib/motionVariants';
 
 interface ContactFormState {
   name: string;
@@ -42,10 +40,11 @@ const TRIP_TYPES = [
 ];
 
 function ContactForm() {
-  const business = useBusiness();
   const [form, setForm] = useState<ContactFormState>(EMPTY_FORM);
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent'>('idle');
   const [error, setError] = useState('');
+  const [waOpen, setWaOpen] = useState(false);
+  const [waMessage, setWaMessage] = useState('');
 
   const set = <K extends keyof ContactFormState>(key: K, value: ContactFormState[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -81,13 +80,9 @@ function ContactForm() {
       additionalMessage: form.message,
     });
 
-    // Hand off to WhatsApp only when a business number is configured, and
-    // before the async insert so the chat is not treated as a popup. Database
-    // success is reported only after Supabase confirms the insert.
-    const waHref = whatsappLink(message, business.whatsapp);
-    const waReady = isWhatsappLink(waHref);
-    if (waReady) window.open(waHref, '_blank', 'noopener,noreferrer');
-
+    // Save FIRST: the enquiry must never depend on an email or WhatsApp hand-off.
+    // WhatsApp is only offered afterwards, as an explicit customer action.
+    setWaMessage(message);
     setStatus('sending');
     const enquiryId = crypto.randomUUID();
     const { error: err } = await supabase.from('enquiries').insert({
@@ -102,14 +97,12 @@ function ContactForm() {
     if (err) {
       console.warn('[contact] insert failed', err.code);
       setStatus('idle');
-      setError(waReady
-        ? 'We could not save this right now, but your WhatsApp enquiry is ready — please send the prefilled message there.'
-        : 'We could not save this right now. Please try again or call us using the numbers on this page.');
+      setError('We could not save this right now. Please try again or call us using the numbers on this page.');
       return;
     }
-    if (form.email.trim()) {
-      void requestEmail('send-query-email', { enquiryId, eventType: 'enquiry_received' });
-    }
+    // Always fire the query email: it acknowledges the customer when one was
+    // given and always raises the admin notification (server-side, deduped).
+    void requestEmail('send-query-email', { enquiryId, eventType: 'enquiry_received' });
     setStatus('sent');
   };
 
@@ -119,19 +112,40 @@ function ContactForm() {
         <CheckCircle2 size={42} className="mx-auto mb-4 text-emerald-600" aria-hidden />
         <h2 className="mb-2 font-display text-2xl font-semibold text-navy-950">Message sent!</h2>
         <p className="text-sm text-navy-600">
-          {business.whatsapp
-            ? 'Your enquiry is saved and the prefilled WhatsApp message has opened. Please send it in WhatsApp so our team can reply there too.'
-            : "Your enquiry is saved. Our team will review it and contact you using the details you provided."}
+          Your enquiry is saved. Our team will review it and contact you using the details you
+          provided.
         </p>
+
+        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:justify-center">
+          <button
+            type="button"
+            onClick={() => setWaOpen(true)}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#25D366] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#1fbe5b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25D366]"
+          >
+            <WhatsAppIcon size={16} aria-hidden /> Continue on WhatsApp
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setForm(EMPTY_FORM);
+              setWaMessage('');
+              setWaOpen(false);
+              setStatus('idle');
+            }}
+            className="btn-outline"
+          >
+            Send another enquiry
+          </button>
+        </div>
+
+        <WhatsAppPopup open={waOpen} onClose={() => setWaOpen(false)} message={waMessage} />
       </div>
     );
   }
 
   return (
     <motion.form
-      initial={{ opacity: 0, y: 22 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5 }}
+      {...fadeUp}
       onSubmit={onSubmit}
       noValidate
       className="card-lg"
@@ -179,12 +193,12 @@ function ContactForm() {
         </Field>
       </div>
 
-      <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-emerald-800">WhatsApp enquiry</p>
-        <p className="text-[11px] leading-relaxed text-emerald-800/80">
-          {business.whatsapp
-            ? 'Submitting opens WhatsApp with all of these details. The message is also saved here only after our system confirms it.'
-            : `${WHATSAPP_UNAVAILABLE_LABEL}. Please use this form — our team will reply using the contact details you provide.`}
+      <div className="mt-4 rounded-xl border border-navy-100 bg-navy-50/60 p-4">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-navy-700">What happens next</p>
+        <p className="text-[11px] leading-relaxed text-navy-600">
+          Your enquiry is saved first and our team is notified straight away. Nothing opens
+          automatically — after submitting you can optionally continue the same conversation on
+          WhatsApp.
         </p>
       </div>
 

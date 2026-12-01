@@ -16,6 +16,19 @@ import {
   type ReviewService,
 } from '@/data/demoReviews';
 import { parseRating } from '@/lib/rating';
+import { requestEmail } from '@/lib/email';
+
+/** Client-generated UUID so the insert can return the id without a select policy. */
+function newUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
 
 interface ReviewRow {
   id: string;
@@ -109,7 +122,9 @@ export default function Reviews() {
       return;
     }
     setSubmitting(true);
+    const reviewId = newUuid();
     const { error: err } = await supabase.from('reviews').insert({
+      id: reviewId,
       customer_name: form.customer_name.trim(),
       customer_location: form.customer_location.trim(),
       rating,
@@ -127,6 +142,8 @@ export default function Reviews() {
       setError('We could not save your review. Please try again.');
       return;
     }
+    // Best-effort admin alert — the review itself already succeeded.
+    void requestEmail('send-review-notification', { reviewId });
     setSuccess(true);
     setForm({ customer_name: '', customer_location: '', rating: '4.5', title: '', text: '', service_category: 'round_trip' });
   };

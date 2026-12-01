@@ -39,6 +39,46 @@ export const SITE = {
 
 /** WhatsApp URL/message helpers live in `src/lib/whatsapp.ts`. */
 
+/* -------------------------------------------------------------------------- */
+/* Centralised configuration — replace these to go live                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * TEMPORARY administrator allowlist while testing.
+ *
+ * Only these addresses may REQUEST an admin sign-in code from `/admin/login`.
+ * This is a public client-side convenience check that stops the login screen
+ * mailing arbitrary addresses — it is NOT the security boundary. Authorisation
+ * is enforced server-side by the `user_roles` RLS policies and re-checked by
+ * every admin Edge Function after the session exists.
+ *
+ * To go live: change the address below (and/or set `VITE_ADMIN_EMAILS`), and
+ * make sure the matching account is the one granted `admin` in `user_roles`.
+ */
+const BUILTIN_ADMIN_EMAILS = 'solankipratham001@gmail.com';
+const ENV_ADMIN_EMAILS = (import.meta.env.VITE_ADMIN_EMAILS as string | undefined) ?? '';
+
+function normaliseEmailList(raw: string): string[] {
+  return [
+    ...new Set(
+      raw
+        .split(/[;,]/)
+        .map((value) => value.trim().toLowerCase())
+        .filter((value) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)),
+    ),
+  ];
+}
+
+export const ADMIN_EMAILS: readonly string[] = normaliseEmailList(
+  `${BUILTIN_ADMIN_EMAILS},${ENV_ADMIN_EMAILS}`,
+);
+
+/** True when an address is allowed to request an administrator sign-in code. */
+export function isAdminEmail(value: string | null | undefined): boolean {
+  const email = String(value ?? '').trim().toLowerCase();
+  return email !== '' && ADMIN_EMAILS.includes(email);
+}
+
 /** Builds a tel: link from any display format. */
 export function telHref(phone: string): string {
   return `tel:${phone.replace(/\D/g, '')}`;

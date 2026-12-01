@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Search, Download, X, Loader2, Phone, MessageCircle, StickyNote, Save,
-  ChevronLeft, ChevronRight, CheckCircle2, CarFront, UserRound,
+  ChevronLeft, ChevronRight, CheckCircle2, CarFront, UserRound, Bell, Receipt,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { requestEmail } from '@/lib/email';
@@ -50,6 +50,7 @@ export default function AdminTripBookings() {
   const [notes, setNotes] = useState<Row[]>([]);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const [emailBusy, setEmailBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -161,6 +162,50 @@ export default function AdminTripBookings() {
     setNote('');
     const { data } = await supabase.from('trip_booking_notes').select('id, author_role, note, created_at').eq('booking_id', selected.id).order('created_at', { ascending: false });
     setNotes((data ?? []) as Row[]);
+  };
+
+  /** Sends the branded trip-reminder email (deduped per travel date server-side). */
+  const sendTripReminder = async () => {
+    if (!selected) return;
+    setEmailBusy(true);
+    setError('');
+    setSuccess('');
+    try {
+      const result = await requestEmail('send-trip-reminder', { bookingId: selected.id });
+      if (!result.ok) {
+        setError(result.error ?? 'Trip reminder could not be sent.');
+        return;
+      }
+      setSuccess(`Trip reminder emailed to ${selected.email}.`);
+    } catch {
+      setError('Trip reminder could not be sent.');
+    } finally {
+      setEmailBusy(false);
+    }
+  };
+
+  /** Emails the branded invoice for this trip booking. */
+  const sendTripInvoice = async () => {
+    if (!selected) return;
+    setEmailBusy(true);
+    setError('');
+    setSuccess('');
+    try {
+      const result = await requestEmail('send-booking-email', {
+        bookingId: selected.id,
+        bookingSource: 'trip',
+        eventType: 'invoice',
+      });
+      if (!result.ok) {
+        setError(result.error ?? 'Invoice email could not be sent.');
+        return;
+      }
+      setSuccess(`Invoice emailed to ${selected.email}.`);
+    } catch {
+      setError('Invoice email could not be sent.');
+    } finally {
+      setEmailBusy(false);
+    }
   };
 
   const exportCsv = () => {
@@ -399,6 +444,36 @@ export default function AdminTripBookings() {
                     {a.label}
                   </WhatsAppLink>
                 ))}
+              </div>
+
+              <div className="my-7 h-px bg-line" />
+              <h3 className="mb-2 flex items-center gap-2 font-display text-lg font-semibold text-navy-950">
+                <Bell size={17} className="text-gold-500" aria-hidden /> Customer emails
+              </h3>
+              <p className="mb-4 text-xs text-navy-500">
+                {selected.email
+                  ? `Branded emails sent to ${selected.email}. Every attempt is recorded in Admin → Email logs.`
+                  : 'No email address on this booking — emails cannot be sent.'}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void sendTripReminder()}
+                  disabled={emailBusy || !selected.email}
+                  className="btn-outline !min-h-0 !px-3 !py-2 !text-xs disabled:opacity-60"
+                >
+                  {emailBusy ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <Bell size={13} aria-hidden />}
+                  Send trip reminder
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void sendTripInvoice()}
+                  disabled={emailBusy || !selected.email}
+                  className="btn-outline !min-h-0 !px-3 !py-2 !text-xs disabled:opacity-60"
+                >
+                  {emailBusy ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <Receipt size={13} aria-hidden />}
+                  Email invoice
+                </button>
               </div>
 
               <div className="my-7 h-px bg-line" />

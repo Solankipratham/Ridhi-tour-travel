@@ -17,6 +17,9 @@ import {
   indianPhone,
   bookingRefSchema,
   emailSchema,
+  adminInviteUserSchema,
+  sendAdminNotificationSchema,
+  sendReviewNotificationSchema,
 } from '../../supabase/functions/_shared/validation.ts';
 
 const UUID = '3f1a5b7c-9d2e-4f6a-8b1c-2d3e4f5a6b7c';
@@ -186,5 +189,134 @@ describe('primitive formats', () => {
     const parsed = emailSchema.parse('  ASHA@Example.COM ');
     expect(parsed).toBe('asha@example.com');
     expect(emailSchema.safeParse('not-an-email').success).toBe(false);
+  });
+});
+
+describe('adminInviteUserSchema', () => {
+  it('accepts a minimal invite', () => {
+    const result = adminInviteUserSchema.safeParse({ email: 'newstaff@example.com' });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.fullName).toBe('');
+      expect(result.data.message).toBe('');
+    }
+  });
+
+  it('accepts the blank strings the admin UI sends when fields are left empty', () => {
+    // Users.tsx posts `fullName: inviteName.trim()` which is '' when blank.
+    const result = adminInviteUserSchema.safeParse({
+      email: 'newstaff@example.com',
+      fullName: '',
+      message: '',
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.fullName).toBe('');
+      expect(result.data.message).toBe('');
+    }
+  });
+
+  it('accepts an optional name and personal note', () => {
+    const result = adminInviteUserSchema.safeParse({
+      email: 'newstaff@example.com',
+      fullName: 'Asha Patel',
+      message: 'Welcome aboard!',
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('REJECTS role/redirect injection (mass assignment)', () => {
+    const result = adminInviteUserSchema.safeParse({
+      email: 'newstaff@example.com',
+      role: 'admin',
+      redirect_to: 'https://evil.example',
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      const issue = result.error.issues.find((i) => i.code === 'unrecognized_keys');
+      expect(issue).toBeDefined();
+      expect((issue as { keys?: string[] }).keys ?? []).toEqual(
+        expect.arrayContaining(['role', 'redirect_to']),
+      );
+    }
+  });
+
+  it('rejects malformed or over-long input', () => {
+    expect(adminInviteUserSchema.safeParse({ email: 'not-an-email' }).success).toBe(false);
+    expect(
+      adminInviteUserSchema.safeParse({ email: 'newstaff@example.com', fullName: 'x' }).success,
+    ).toBe(false);
+    expect(
+      adminInviteUserSchema.safeParse({ email: 'newstaff@example.com', message: 'm'.repeat(501) })
+        .success,
+    ).toBe(false);
+  });
+});
+
+describe('sendAdminNotificationSchema', () => {
+  it('accepts each documented event type with its related id', () => {
+    expect(
+      sendAdminNotificationSchema.safeParse({ eventType: 'admin_new_user', userId: UUID }).success,
+    ).toBe(true);
+    expect(
+      sendAdminNotificationSchema.safeParse({ eventType: 'admin_new_booking', bookingId: UUID })
+        .success,
+    ).toBe(true);
+    expect(
+      sendAdminNotificationSchema.safeParse({ eventType: 'admin_new_enquiry', enquiryId: UUID })
+        .success,
+    ).toBe(true);
+    expect(
+      sendAdminNotificationSchema.safeParse({ eventType: 'admin_new_review', reviewId: UUID })
+        .success,
+    ).toBe(true);
+  });
+
+  it('requires at least one related id', () => {
+    expect(sendAdminNotificationSchema.safeParse({ eventType: 'admin_new_review' }).success).toBe(
+      false,
+    );
+  });
+
+  it('rejects unknown event types and extra fields', () => {
+    expect(
+      sendAdminNotificationSchema.safeParse({ eventType: 'admin_nuke', userId: UUID }).success,
+    ).toBe(false);
+    expect(
+      sendAdminNotificationSchema.safeParse({
+        eventType: 'admin_new_user',
+        userId: UUID,
+        recipientEmail: 'x@example.com',
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe('sendReviewNotificationSchema', () => {
+  it('accepts a review id', () => {
+    expect(sendReviewNotificationSchema.safeParse({ reviewId: UUID }).success).toBe(true);
+    expect(sendReviewNotificationSchema.safeParse({ reviewId: UUID, force: true }).success).toBe(
+      true,
+    );
+  });
+
+  it('REJECTS arbitrary recipient/status fields (mass assignment)', () => {
+    const result = sendReviewNotificationSchema.safeParse({
+      reviewId: UUID,
+      status: 'approved',
+      recipientEmail: 'x@example.com',
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      const issue = result.error.issues.find((i) => i.code === 'unrecognized_keys');
+      expect(issue).toBeDefined();
+      expect((issue as { keys?: string[] }).keys ?? []).toEqual(
+        expect.arrayContaining(['status', 'recipientEmail']),
+      );
+    }
+  });
+
+  it('rejects a non-UUID review id', () => {
+    expect(sendReviewNotificationSchema.safeParse({ reviewId: 'review-1' }).success).toBe(false);
   });
 });

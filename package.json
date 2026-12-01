@@ -20,7 +20,9 @@
     "admin:temp:remove": "node scripts/remove-temp-admin.mjs",
     "supabase:verify": "node scripts/verify-supabase.mjs",
     "supabase:verify:schema": "node scripts/verify-admin-schema.mjs",
-    "check:otp": "node scripts/verify-email-otp.mjs"
+    "check:otp": "node scripts/verify-email-otp.mjs",
+    "auth:templates": "node scripts/apply-auth-email-templates.mjs",
+    "auth:templates:dry": "node scripts/apply-auth-email-templates.mjs --dry-run"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

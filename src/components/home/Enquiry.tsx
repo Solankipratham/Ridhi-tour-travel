@@ -5,12 +5,16 @@ import { MessageCircle, Phone, Send, CheckCircle2, ArrowRight } from 'lucide-rea
 import { useBusiness } from '@/context/SettingsContext';
 import { WhatsAppContactLinks } from '@/components/whatsapp/WhatsAppContactLinks';
 import { WhatsAppLink } from '@/components/whatsapp/WhatsAppLink';
+import { WhatsAppIcon } from '@/components/whatsapp/WhatsAppIcon';
+import { WhatsAppPopup } from '@/components/whatsapp/WhatsAppPopup';
 import { SectionHeader } from './SectionHeader';
 import { Alert } from '@/components/ui';
 import { normaliseIndianMobile, cn } from '@/lib/utils';
 import { TRAVEL_IMAGE_BACKGROUND } from '@/lib/imageFallbacks';
 import { supabase } from '@/lib/supabase';
 import { requestEmail } from '@/lib/email';
+import { enquirySummaryMessage } from '@/lib/whatsapp';
+import { fadeUpInView } from '@/lib/motionVariants';
 
 /**
  * Travel enquiry section — inserts into the bookings pipeline as an
@@ -31,6 +35,8 @@ export function EnquirySection() {
   const [message, setMessage] = useState('');
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [error, setError] = useState('');
+  const [waOpen, setWaOpen] = useState(false);
+  const [waMessage, setWaMessage] = useState('');
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -65,9 +71,16 @@ export function EnquirySection() {
         return;
       }
 
-      if (cleanEmail) {
-        void requestEmail('send-query-email', { enquiryId, eventType: 'enquiry_received' });
-      }
+      setWaMessage(enquirySummaryMessage({
+        name: name.trim(),
+        phone: e164,
+        email: cleanEmail,
+        destination: destination.trim(),
+        message: message.trim(),
+      }));
+      // Always fire the query email: it acknowledges the customer when one was
+      // given and always raises the admin notification (server-side, deduped).
+      void requestEmail('send-query-email', { enquiryId, eventType: 'enquiry_received' });
       setStatus('sent');
     } catch {
       setStatus('error');
@@ -84,9 +97,19 @@ export function EnquirySection() {
           <p className="mb-6 text-sm leading-relaxed text-navy-600">
             Our travel expert will call you within 30 minutes during working hours.
           </p>
-          <Link to="/packages" className="btn-primary">
-            Browse packages <ArrowRight size={15} aria-hidden />
-          </Link>
+          <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
+            <button
+              type="button"
+              onClick={() => setWaOpen(true)}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#25D366] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#1fbe5b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25D366]"
+            >
+              <WhatsAppIcon size={16} aria-hidden /> Continue on WhatsApp
+            </button>
+            <Link to="/packages" className="btn-primary">
+              Browse packages <ArrowRight size={15} aria-hidden />
+            </Link>
+          </div>
+          <WhatsAppPopup open={waOpen} onClose={() => setWaOpen(false)} message={waMessage} />
         </div>
       </section>
     );
@@ -119,10 +142,7 @@ export function EnquirySection() {
         </div>
 
         <motion.form
-          initial={{ opacity: 0, y: 24 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.5 }}
+          {...fadeUpInView}
           onSubmit={onSubmit}
           className="rounded-3xl border border-navy-100 bg-white p-6 shadow-card sm:p-8"
           noValidate

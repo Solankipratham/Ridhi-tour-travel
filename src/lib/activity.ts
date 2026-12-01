@@ -10,7 +10,18 @@ export type ActivityEvent =
   | 'booking_cancelled'
   | 'enquiry_submitted'
   | 'query_reply_received'
-  | 'invoice_generated';
+  | 'invoice_generated'
+  | 'invite_sent'
+  | 'invitation_accepted'
+  | 'password_changed'
+  | 'email_change_requested'
+  | 'email_changed'
+  | 'phone_changed'
+  | 'identity_linked'
+  | 'identity_unlinked'
+  | 'mfa_factor_added'
+  | 'mfa_factor_removed'
+  | 'reauthentication';
 
 /** Best-effort audit write. Logging must never interrupt the primary action. */
 export async function recordUserActivity(input: {

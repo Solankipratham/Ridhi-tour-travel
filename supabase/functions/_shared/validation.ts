@@ -191,7 +191,37 @@ export const authEmailActionSchema = z.enum([
   'phone_changed_notification',
   'identity_linked_notification',
   'identity_unlinked_notification',
+  // MFA security notifications (Supabase Auth sends these when enabled).
+  'mfa_factor_enrolled_notification',
+  'mfa_factor_unenrolled_notification',
 ]);
+
+// ---------------------------------------------------------------------------
+// admin-invite-user
+// ---------------------------------------------------------------------------
+export const adminInviteUserSchema = z
+  .object({
+    email: emailSchema,
+    /**
+     * Optional display name carried into auth metadata + profile seed.
+     * Blank (or omitted) is allowed — the admin UI sends '' when no name is
+     * typed — but a non-blank name must be 2–120 chars.
+     */
+    fullName: z
+      .string()
+      .trim()
+      .max(120)
+      .refine((v) => v.length === 0 || v.length >= 2, {
+        message: 'fullName must be at least 2 characters when provided',
+      })
+      .optional()
+      .default(''),
+    /** Optional personal note included in the invite email copy. */
+    message: z.string().trim().max(500).optional().default(''),
+  })
+  .strict();
+
+export type AdminInviteUserInput = z.infer<typeof adminInviteUserSchema>;
 
 export const sendWelcomeEmailSchema = z
   .object({
@@ -251,19 +281,27 @@ export const sendQueryEmailSchema = z
 
 export const sendAdminNotificationSchema = z
   .object({
-    eventType: z.enum(['admin_new_user', 'admin_new_booking', 'admin_new_enquiry']),
+    eventType: z.enum(['admin_new_user', 'admin_new_booking', 'admin_new_enquiry', 'admin_new_review']),
     userId: uuidSchema.optional(),
     bookingId: uuidSchema.optional(),
     tripBookingId: uuidSchema.optional(),
     enquiryId: uuidSchema.optional(),
+    reviewId: uuidSchema.optional(),
     eventId: uuidSchema.optional(),
     force: z.boolean().optional().default(false),
   })
   .strict()
   .refine(
-    (data) => Boolean(data.userId || data.bookingId || data.tripBookingId || data.enquiryId),
+    (data) => Boolean(data.userId || data.bookingId || data.tripBookingId || data.enquiryId || data.reviewId),
     { path: ['userId'], message: 'at least one related id is required' },
   );
+
+export const sendReviewNotificationSchema = z
+  .object({
+    reviewId: uuidSchema,
+    force: z.boolean().optional().default(false),
+  })
+  .strict();
 
 export const sendTripReminderSchema = z
   .object({

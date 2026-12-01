@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Search, Download, CheckCircle2, XCircle, RefreshCw, ChevronDown } from 'lucide-react';
+import { Search, Download, CheckCircle2, XCircle, RefreshCw, ChevronDown, Receipt } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { requestEmail } from '@/lib/email';
 import type { Booking } from '@/types';
 import { StatusBadge, PageLoader, EmptyState, Alert, Spinner } from '@/components/ui';
 import { formatINR, formatDate, cn, statusLabel } from '@/lib/utils';
@@ -105,6 +106,29 @@ export default function AdminBookings() {
     a.download = `riddhi-bookings-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  /** Emails the branded invoice for one booking (idempotent server-side). */
+  const sendInvoice = async (booking: Booking) => {
+    setBusyId(booking.id);
+    setError('');
+    setNotice('');
+    try {
+      const result = await requestEmail('send-booking-email', {
+        bookingId: booking.id,
+        bookingSource: 'package',
+        eventType: 'invoice',
+      });
+      if (!result.ok) {
+        setError(result.error ?? 'Invoice email could not be sent.');
+        return;
+      }
+      setNotice(`Invoice emailed to ${booking.email}.`);
+    } catch {
+      setError('Invoice email could not be sent.');
+    } finally {
+      setBusyId(null);
+    }
   };
 
   if (items === null) return <PageLoader label="Loading bookings" />;
@@ -229,6 +253,15 @@ export default function AdminBookings() {
                         Mark {statusLabel(s)}
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      disabled={busyId === b.id}
+                      onClick={() => void sendInvoice(b)}
+                      className="btn-outline !py-1.5 text-xs"
+                    >
+                      {busyId === b.id ? <Spinner className="!h-3 !w-3" /> : <Receipt size={13} aria-hidden />}
+                      Email invoice
+                    </button>
                   </div>
                   <p className="mt-2.5 text-[11px] text-navy-500">
                     Status changes are recorded in history, audit-logged, and trigger customer

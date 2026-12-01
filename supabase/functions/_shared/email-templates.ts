@@ -11,6 +11,10 @@ export type EmailTemplateKey =
   | 'welcome'
   | 'password_reset'
   | 'security_alert'
+  | 'invite'
+  | 'magic_link'
+  | 'email_change'
+  | 'reauthentication'
   | 'booking_request_received'
   | 'booking_received'
   | 'booking_confirmed'
@@ -22,7 +26,8 @@ export type EmailTemplateKey =
   | 'trip_reminder'
   | 'admin_new_user'
   | 'admin_new_booking'
-  | 'admin_new_enquiry';
+  | 'admin_new_enquiry'
+  | 'admin_new_review';
 
 export interface EmailLine {
   label: string;
@@ -69,6 +74,13 @@ const BRAND = 'Riddhi Tour & Travels';
 const BRAND_DOMAIN = 'riddhitravels.in';
 const NAVY = '#0a1729';
 const GOLD = '#c9962f';
+/**
+ * Live logo served over HTTPS from the production site. Emails never embed
+ * local assets; a missing/blocked image degrades to the brand wordmark
+ * rendered as text, so the header never renders as a broken image.
+ */
+const LOGO_URL = 'https://riddhitravels.in/RIddhi-tour-travel.png';
+const LOGO_ALT = BRAND;
 
 interface TemplateSpec {
   subject: string;
@@ -116,6 +128,40 @@ const SPECS: Record<EmailTemplateKey, TemplateSpec> = {
     heading: 'A change was made to your account',
     intro: 'For your safety, we are letting you know about a recent change to your account.',
     closing: 'If this was not you, please contact our support team immediately.',
+  },
+  invite: {
+    subject: 'You have been invited to Riddhi Tour & Travels',
+    eyebrow: 'Invitation',
+    heading: 'Accept your invitation',
+    intro: 'An administrator has invited you to join Riddhi Tour & Travels. Use the button below to accept the invitation and set up your password.',
+    cta: { label: 'Accept invitation', path: '/accept-invitation' },
+    closing: 'If you were not expecting this invitation, you can safely ignore this email.',
+  },
+  magic_link: {
+    subject: 'Your secure sign-in link',
+    eyebrow: 'Sign in',
+    heading: 'Your sign-in link',
+    intro: 'Use the button below to sign in to your Riddhi Tour & Travels account. This link expires shortly and can only be used once.',
+    cta: { label: 'Sign in securely', path: '/login' },
+    closing: 'If you did not request this link, you can safely ignore this email.',
+  },
+  email_change: {
+    subject: 'Confirm your new email address',
+    eyebrow: 'Email verification',
+    heading: 'Confirm your new email',
+    intro: 'Use the code below to confirm your new email address for Riddhi Tour & Travels.',
+    showOtp: true,
+    otpExpiresIn: '5 minutes',
+    closing: 'If you did not request this change, please contact our support team immediately.',
+  },
+  reauthentication: {
+    subject: 'Your identity verification code',
+    eyebrow: 'Account security',
+    heading: 'Verify it is you',
+    intro: 'Use the code below to confirm it is you before making this sensitive account change.',
+    showOtp: true,
+    otpExpiresIn: '5 minutes',
+    closing: 'If you did not request this code, you can safely ignore this email.',
   },
   booking_request_received: {
     subject: 'We received your booking request',
@@ -218,6 +264,14 @@ const SPECS: Record<EmailTemplateKey, TemplateSpec> = {
     sectionTitle: 'Enquiry details',
     cta: { label: 'Open admin panel', path: '/admin/enquiries' },
   },
+  admin_new_review: {
+    subject: 'New review awaiting moderation',
+    eyebrow: 'Admin alert',
+    heading: 'A new review is waiting',
+    intro: 'A customer submitted a review on the Riddhi Tour & Travels website and it is pending approval.',
+    sectionTitle: 'Review details',
+    cta: { label: 'Moderate review', path: '/admin/reviews' },
+  },
 };
 
 function firstName(name: string | undefined): string {
@@ -272,15 +326,25 @@ function shell(eyebrow: string, heading: string, htmlBody: string, supportEmail:
   const support = supportEmail
     ? `<p style="margin:0;color:#8aa5cb;font-size:12px">Need help? Write to <a href="mailto:${escapeHtml(supportEmail)}" style="color:${GOLD};text-decoration:none">${escapeHtml(supportEmail)}</a></p>`
     : '';
+  // The logo sits on the navy header. If the image is blocked, alt text on a
+  // transparent background keeps the header readable instead of showing a
+  // broken-image icon.
+  const logo = `<img src="${escapeHtml(LOGO_URL)}" alt="${escapeHtml(LOGO_ALT)}" width="46" height="46" style="display:block;width:46px;height:46px;border-radius:10px;object-fit:contain;background:#ffffff" />`;
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(heading)}</title><style>@media only screen and (max-width:620px){.rtt-wrap{padding:12px 0!important}.rtt-card{border-radius:0!important}.rtt-pad{padding:22px 20px!important}.rtt-h1{font-size:22px!important}.rtt-btn{display:block!important;text-align:center!important}}</style></head><body style="margin:0;padding:0;background:#f3f6fb;font-family:Arial,Helvetica,sans-serif;color:${NAVY}">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="rtt-wrap" style="background:#f3f6fb;padding:28px 0">
     <tr><td align="center">
       <table role="presentation" width="600" cellpadding="0" cellspacing="0" class="rtt-card" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #e2e8f2;border-radius:14px;overflow:hidden">
-        <tr><td style="background:${NAVY};padding:22px 28px">
-          <span style="color:#ffffff;font-size:19px;font-weight:700;letter-spacing:.2px">${BRAND}</span>
-          <span style="color:${GOLD};font-size:19px;font-weight:700"> · </span>
-          <span style="color:${GOLD};font-size:12px;letter-spacing:1.4px">${BRAND_DOMAIN.toUpperCase()}</span>
+        <tr><td style="background:${NAVY};padding:20px 28px">
+          <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%">
+            <tr>
+              <td style="vertical-align:middle;padding-right:12px">${logo}</td>
+              <td style="vertical-align:middle">
+                <span style="color:#ffffff;font-size:18px;font-weight:700;letter-spacing:.2px">${BRAND}</span><br>
+                <span style="color:${GOLD};font-size:11px;letter-spacing:1.4px">${BRAND_DOMAIN.toUpperCase()}</span>
+              </td>
+            </tr>
+          </table>
         </td></tr>
         <tr><td style="height:4px;background:linear-gradient(90deg,${GOLD},#f0d79a,${GOLD})"></td></tr>
         <tr><td class="rtt-pad" style="padding:34px 34px 30px">

@@ -28,7 +28,16 @@ additional_redirect_urls = [
   "http://localhost:5173/verify-otp",
   "https://riddhitravels.in/admin/reset-password",
   "https://www.riddhitravels.in/admin/reset-password",
-  "http://localhost:5173/admin/reset-password"
+  "http://localhost:5173/admin/reset-password",
+  "https://riddhitravels.in/accept-invitation",
+  "https://www.riddhitravels.in/accept-invitation",
+  "http://localhost:5173/accept-invitation",
+  "https://riddhitravels.in/forgot-password",
+  "https://www.riddhitravels.in/forgot-password",
+  "http://localhost:5173/forgot-password",
+  "https://riddhitravels.in/reset-password",
+  "https://www.riddhitravels.in/reset-password",
+  "http://localhost:5173/reset-password"
 ]
 jwt_expiry = 3600
 enable_refresh_token_rotation = true
@@ -106,4 +115,10 @@ verify_jwt = false   # public enquiry acknowledgement; replies re-check admin ro
 verify_jwt = true
 
 [functions.send-trip-reminder]
+verify_jwt = true
+
+[functions.admin-invite-user]
+verify_jwt = true
+
+[functions.send-review-notification]
 verify_jwt = true

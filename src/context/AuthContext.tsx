@@ -191,6 +191,14 @@ export interface AuthContextValue extends AuthState {
   signInWithPassword: (email: string, password: string) => Promise<{ error: string | null }>;
   /** Sets/updates a password after an authenticated session exists. */
   setPassword: (password: string) => Promise<{ error: string | null }>;
+  /**
+   * Requests a fresh reauthentication OTP for the SIGNED-IN user (real
+   * `supabase.auth.reauthenticate()`). Required before sensitive changes
+   * such as changing the password or email when secure changes are on.
+   */
+  reauthenticate: () => Promise<{ error: string | null }>;
+  /** Verifies the reauthentication OTP (type `reauthentication`). */
+  verifyReauthOtp: (token: string) => Promise<{ error: string | null }>;
   /** Admin recovery link to /admin/reset-password. */
   sendPasswordReset: (email: string) => Promise<{ error: string | null }>;
   /** Customer forgot-password OTP to /verify-otp (recovery type). */
@@ -480,6 +488,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: null };
   }, []);
 
+  const reauthenticate = useCallback(async () => {
+    const { data } = await supabase.auth.getUser();
+    if (!data.user) return { error: 'Sign in before verifying your identity.' };
+
+    debugAuth('reauth', 'request');
+    const { error } = await supabase.auth.reauthenticate();
+    if (error) {
+      logAuthError('reauth', 'request', error);
+      if (isRateLimit(error)) return { error: 'Too many attempts. Please wait a minute before retrying.' };
+      return { error: 'Could not send the verification code. Please try again.' };
+    }
+    debugAuth('reauth', 'request:ok');
+    return { error: null };
+  }, []);
+
+  const verifyReauthOtp = useCallback(async (token: string) => {
+    if (!OTP_RE.test(token)) return { error: `Enter the ${OTP_MIN_LENGTH}-digit code` };
+
+    const { data } = await supabase.auth.getUser();
+    const email = data.user?.email;
+    if (!email) return { error: 'Sign in before verifying your identity.' };
+
+    debugAuth('reauth', 'verify');
+    const { error } = await supabase.auth.verifyOtp({ email, token, type: 'reauthentication' });
+    if (error) {
+      logAuthError('reauth', 'verify', error);
+      return { error: mapVerifyError(error) };
+    }
+    debugAuth('reauth', 'verify:ok');
+    void recordUserActivity({
+      userId: data.user!.id,
+      eventType: 'reauthentication',
+      title: 'Identity verified',
+      description: 'Confirmed identity before a sensitive account change.',
+    });
+    return { error: null };
+  }, []);
+
   const sendPasswordReset = useCallback(async (email: string) => {
     const cleanEmail = email.toLowerCase().trim();
     if (!EMAIL_RE.test(cleanEmail)) return { error: 'Enter a valid email address' };
@@ -766,6 +812,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       accountIdentityExists,
       signInWithPassword,
       setPassword,
+      reauthenticate,
+      verifyReauthOtp,
       sendPasswordReset,
       sendCustomerRecoveryOtp,
       verifyOtp,
@@ -792,6 +840,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       accountIdentityExists,
       signInWithPassword,
       setPassword,
+      reauthenticate,
+      verifyReauthOtp,
       sendPasswordReset,
       sendCustomerRecoveryOtp,
       verifyOtp,

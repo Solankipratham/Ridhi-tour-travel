@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Ticket, MessageSquare, ExternalLink } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { AdminHeader } from './AdminLayout';
 import { formatDateTime } from '@/lib/utils';
@@ -11,6 +13,9 @@ interface EmailLogRow {
   status: string;
   error_message: string | null;
   provider_message_id: string | null;
+  related_booking_id: string | null;
+  related_trip_booking_id: string | null;
+  related_enquiry_id: string | null;
   created_at: string;
   sent_at: string | null;
 }
@@ -20,6 +25,9 @@ const TYPES = [
   'booking_request_received', 'booking_received', 'booking_confirmed',
   'booking_updated', 'booking_cancelled', 'enquiry_received', 'enquiry_reply',
   'invoice', 'trip_reminder', 'admin_new_user', 'admin_new_booking', 'admin_new_enquiry',
+  // auth flows + security + moderation (migration 0022)
+  'invite', 'magic_link', 'email_change', 'reauthentication',
+  'security_notification', 'admin_new_review',
 ];
 
 export default function AdminEmailLogs() {
@@ -37,7 +45,7 @@ export default function AdminEmailLogs() {
     void (async () => {
       const { data, error: err } = await supabase
         .from('email_delivery_logs')
-        .select('id, recipient_email, email_type, subject, status, error_message, provider_message_id, created_at, sent_at')
+        .select('id, recipient_email, email_type, subject, status, error_message, provider_message_id, related_booking_id, related_trip_booking_id, related_enquiry_id, created_at, sent_at')
         .order('created_at', { ascending: false })
         .limit(300);
 
@@ -67,7 +75,7 @@ export default function AdminEmailLogs() {
 
   return (
     <div className="space-y-5">
-      <AdminHeader title="Email logs" description="Delivery status for transactional and admin notification emails." />
+      <AdminHeader title="Email logs" description="Delivery status for transactional, auth and admin notification emails." />
       {error && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -108,6 +116,37 @@ export default function AdminEmailLogs() {
                     {row.email_type.replaceAll('_', ' ')}
                     {row.provider_message_id ? ` · ${row.provider_message_id}` : ''}
                   </p>
+                  {(row.related_booking_id || row.related_trip_booking_id || row.related_enquiry_id) && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {row.related_booking_id && (
+                        <Link
+                          to="/admin/bookings"
+                          className="inline-flex items-center gap-1 rounded-full border border-navy-200 bg-navy-50 px-2.5 py-1 text-[11px] font-bold text-navy-700 transition hover:border-navy-400"
+                        >
+                          <Ticket size={12} aria-hidden /> Booking
+                          <ExternalLink size={10} aria-hidden />
+                        </Link>
+                      )}
+                      {row.related_trip_booking_id && (
+                        <Link
+                          to="/admin/trip-bookings"
+                          className="inline-flex items-center gap-1 rounded-full border border-navy-200 bg-navy-50 px-2.5 py-1 text-[11px] font-bold text-navy-700 transition hover:border-navy-400"
+                        >
+                          <Ticket size={12} aria-hidden /> Trip booking
+                          <ExternalLink size={10} aria-hidden />
+                        </Link>
+                      )}
+                      {row.related_enquiry_id && (
+                        <Link
+                          to="/admin/enquiries"
+                          className="inline-flex items-center gap-1 rounded-full border border-navy-200 bg-navy-50 px-2.5 py-1 text-[11px] font-bold text-navy-700 transition hover:border-navy-400"
+                        >
+                          <MessageSquare size={12} aria-hidden /> Enquiry
+                          <ExternalLink size={10} aria-hidden />
+                        </Link>
+                      )}
+                    </div>
+                  )}
                   {row.error_message && <p className="mt-1 text-xs text-red-700">{row.error_message}</p>}
                 </div>
                 <div className="sm:text-right">

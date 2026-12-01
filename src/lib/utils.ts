@@ -15,21 +15,31 @@ export function formatINR(amount: number): string {
   return inr.format(Number.isFinite(amount) ? amount : 0);
 }
 
+/** `DD MMM YYYY` in Indian format (zero-padded day). */
 export function formatDate(dateStr: string): string {
   const d = new Date(dateStr.length === 10 ? `${dateStr}T00:00:00` : dateStr);
   if (Number.isNaN(d.getTime())) return dateStr;
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${String(d.getDate()).padStart(2, '0')} ${months[d.getMonth()]} ${d.getFullYear()}`;
 }
 
+/** `DD MMM YYYY, hh:mm AM/PM` in Indian format (Asia/Kolkata). */
 export function formatDateTime(dateStr: string): string {
   if (!dateStr) return '—';
   const d = new Date(dateStr);
   if (Number.isNaN(d.getTime())) return dateStr;
-  return d.toLocaleString('en-IN', {
-    day: 'numeric', month: 'short', year: 'numeric',
-    hour: '2-digit', minute: '2-digit', hour12: true,
-    timeZone: 'Asia/Kolkata',
-  });
+  const ist = new Date(d.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+  if (Number.isNaN(ist.getTime())) return dateStr;
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const day = String(ist.getDate()).padStart(2, '0');
+  const month = months[ist.getMonth()];
+  const year = ist.getFullYear();
+  let hours = ist.getHours();
+  const ampm = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12 || 12;
+  const hh = String(hours).padStart(2, '0');
+  const mm = String(ist.getMinutes()).padStart(2, '0');
+  return `${day} ${month} ${year}, ${hh}:${mm} ${ampm}`;
 }
 
 export function daysBetween(from: string, to: string): number {

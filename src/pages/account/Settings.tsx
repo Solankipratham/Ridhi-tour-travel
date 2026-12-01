@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Link2, Smartphone, Mail, Bell, ShieldCheck, ChevronRight, BadgeCheck,
-  AlertCircle, LockKeyhole,
+  AlertCircle, LockKeyhole, UserCog,
 } from 'lucide-react';
 import { useAuth, usableChannels } from '@/context/AuthContext';
 import { passwordSchema } from '@/lib/validation';
@@ -174,6 +174,36 @@ export default function Settings() {
               </button>
             </div>
           </div>
+        </div>
+
+        {/* Dedicated security screens */}
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <Link
+            to="/account/change-email"
+            className="flex items-center justify-between gap-3 rounded-xl border border-portal-line bg-portal-bg px-4 py-3 transition hover:border-portal-accent/40"
+          >
+            <span className="flex min-w-0 items-center gap-3">
+              <Mail size={16} className="shrink-0 text-portal-muted" aria-hidden />
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium text-portal-ink">Change email</span>
+                <span className="portal-label">Dedicated secure flow</span>
+              </span>
+            </span>
+            <ChevronRight size={16} className="shrink-0 text-portal-muted" aria-hidden />
+          </Link>
+          <Link
+            to="/account/security"
+            className="flex items-center justify-between gap-3 rounded-xl border border-portal-line bg-portal-bg px-4 py-3 transition hover:border-portal-accent/40"
+          >
+            <span className="flex min-w-0 items-center gap-3">
+              <UserCog size={16} className="shrink-0 text-portal-muted" aria-hidden />
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium text-portal-ink">Security centre</span>
+                <span className="portal-label">Reauthenticate &amp; change password</span>
+              </span>
+            </span>
+            <ChevronRight size={16} className="shrink-0 text-portal-muted" aria-hidden />
+          </Link>
         </div>
 
         {linkMode !== 'none' && (

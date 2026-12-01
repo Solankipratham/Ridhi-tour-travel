@@ -2,15 +2,19 @@ import { describe, expect, it } from 'vitest';
 import {
   WHATSAPP_SETTINGS_KEYS,
   WHATSAPP_UNAVAILABLE_LABEL,
+  TEAM_WHATSAPP_MESSAGE,
   bookingEnquiryMessage,
   destinationEnquiryMessage,
   enquiryFormMessage,
+  enquirySummaryMessage,
+  formatWhatsAppNumber,
   genericEnquiryMessage,
   isWhatsappLink,
   packageEnquiryMessage,
   resolveFloatingButton,
   resolveWhatsappNumber,
   serviceEnquiryMessage,
+  teamContactLink,
   vehicleEnquiryMessage,
   whatsappDigits,
   whatsappLink,
@@ -205,5 +209,69 @@ describe('WhatsApp message builders', () => {
     expect(genericEnquiryMessage('a booking')).toBe(
       'Hello Riddhi Tour & Travels, I would like to enquire about a booking.',
     );
+  });
+});
+
+describe('team contact popup links', () => {
+  it('uses the exact required default greeting', () => {
+    expect(TEAM_WHATSAPP_MESSAGE).toBe(
+      'Hello, I would like to enquire about travel services from Riddhi Tour & Travels.',
+    );
+  });
+
+  it('builds a real, encoded wa.me link for both configured team contacts', () => {
+    const anshul = teamContactLink(TEAM_WHATSAPP_MESSAGE, '9106453735');
+    const dhirendra = teamContactLink(TEAM_WHATSAPP_MESSAGE, '+91 96853 80100');
+
+    expect(anshul).toBe(
+      `https://wa.me/919106453735?text=${encodeURIComponent(TEAM_WHATSAPP_MESSAGE)}`,
+    );
+    expect(dhirendra).toBe(
+      `https://wa.me/919685380100?text=${encodeURIComponent(TEAM_WHATSAPP_MESSAGE)}`,
+    );
+    expect(isWhatsappLink(anshul)).toBe(true);
+    expect(anshul).toContain('%20');
+    expect(anshul).not.toContain(' ');
+  });
+
+  it('refuses to build a link from a missing or malformed number', () => {
+    expect(teamContactLink('Hello', '')).toBe('');
+    expect(teamContactLink('Hello', null)).toBe('');
+    expect(teamContactLink('Hello', '12345')).toBe('');
+  });
+
+  it('still blocks those same numbers for generic business CTAs', () => {
+    // The popup-specific builder is the ONLY sanctioned use of the team
+    // numbers; every other WhatsApp CTA keeps the business-number guard.
+    expect(whatsappLink('Hello', '9106453735')).toBe('');
+    expect(whatsappLink('Hello', '9685380100')).toBe('');
+  });
+
+  it('formats contact numbers for display without changing the digits', () => {
+    expect(formatWhatsAppNumber('9106453735')).toBe('+91 91064 53735');
+    expect(formatWhatsAppNumber('9685380100')).toBe('+91 96853 80100');
+    expect(formatWhatsAppNumber('+91 98765 43210')).toBe('+91 98765 43210');
+    expect(formatWhatsAppNumber('')).toBe('—');
+    expect(formatWhatsAppNumber(null)).toBe('—');
+  });
+
+  it('builds a post-submit summary containing only the fields provided', () => {
+    const message = enquirySummaryMessage({
+      name: 'Test Traveller',
+      phone: '+919876543210',
+      email: 'traveller@example.com',
+      destination: 'Goa',
+      message: 'Family of four, December week.',
+    });
+
+    expect(message).toContain('Name: Test Traveller');
+    expect(message).toContain('Phone: +919876543210');
+    expect(message).toContain('Email: traveller@example.com');
+    expect(message).toContain('Destination: Goa');
+    expect(message).toContain('Message: Family of four, December week.');
+    // Nothing the customer never typed.
+    expect(message).not.toContain('Pickup Location');
+    expect(message).not.toContain('Vehicle Preference');
+    expect(message).not.toContain('—');
   });
 });

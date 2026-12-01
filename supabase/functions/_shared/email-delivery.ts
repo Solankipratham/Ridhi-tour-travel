@@ -23,7 +23,13 @@ export type EmailLogType =
   | 'trip_reminder'
   | 'admin_new_user'
   | 'admin_new_booking'
-  | 'admin_new_enquiry';
+  | 'admin_new_enquiry'
+  | 'invite'
+  | 'magic_link'
+  | 'email_change'
+  | 'reauthentication'
+  | 'security_notification'
+  | 'admin_new_review';
 
 export interface QueueEmailLogInput {
   recipientEmail: string;

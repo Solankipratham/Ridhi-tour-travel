@@ -1,9 +1,11 @@
-import { Suspense, lazy, useEffect, type ReactNode } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Suspense, lazy, useEffect, useRef, type ReactNode } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigationType } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { PageLoader } from '@/components/ui';
+import { PageTransition } from '@/components/motion/PageTransition';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { SettingsProvider } from '@/context/SettingsContext';
 import { FloatingWhatsApp } from '@/components/FloatingWhatsApp';
@@ -36,6 +38,9 @@ const Reviews = lazy(() => import('@/pages/Reviews'));
 const Login = lazy(() => import('@/pages/auth/Login'));
 const VerifyOtp = lazy(() => import('@/pages/auth/VerifyOtp'));
 const Register = lazy(() => import('@/pages/auth/Register'));
+const ForgotPassword = lazy(() => import('@/pages/auth/ForgotPassword'));
+const ResetPassword = lazy(() => import('@/pages/auth/ResetPassword'));
+const AcceptInvitation = lazy(() => import('@/pages/auth/AcceptInvitation'));
 
 const AccountLayout = lazy(() => import('@/pages/account/AccountLayout'));
 const AccountOverview = lazy(() => import('@/pages/account/Overview'));
@@ -45,6 +50,8 @@ const AccountHistory = lazy(() => import('@/pages/account/History'));
 const BookingDetail = lazy(() => import('@/pages/account/BookingDetail'));
 const AccountPayments = lazy(() => import('@/pages/account/Payments'));
 const AccountSettings = lazy(() => import('@/pages/account/Settings'));
+const AccountChangeEmail = lazy(() => import('@/pages/account/ChangeEmail'));
+const AccountSecurity = lazy(() => import('@/pages/account/Security'));
 const AccountUpcoming = lazy(() => import('@/pages/account/Upcoming'));
 const AccountHelp = lazy(() => import('@/pages/account/Help'));
 
@@ -78,10 +85,15 @@ const AdminEmailLogs = lazy(() => import('@/pages/admin/EmailLogs'));
 
 /** Public chrome for marketing pages. */
 function PublicLayout({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
   return (
     <div className="flex min-h-screen flex-col">
       <Navbar />
-      <main className="flex-1 pb-20 md:pb-0">{children}</main>
+      {/* Keyed by pathname so every route change replays the entrance, while
+          query-string-only updates keep the same mounted page. */}
+      <main key={pathname} className="flex-1 pb-20 md:pb-0">
+        <PageTransition>{children}</PageTransition>
+      </main>
       <Footer />
       <MobileStickyCta />
       <FloatingWhatsApp />
@@ -89,19 +101,57 @@ function PublicLayout({ children }: { children: ReactNode }) {
   );
 }
 
-function ScrollToTop() {
-  const { pathname, hash } = useLocation();
+/**
+ * Single scroll controller for every route (public, account and admin).
+ *
+ * - New page  → scroll to its top, or to the `#anchor` when one is present.
+ * - In-page anchor with the same path → follow the hash only.
+ * - Query-only changes (filters, tabs) → scroll untouched.
+ * - Browser back/forward → restore the position that page was left at.
+ *
+ * Scroll state is remembered per `pathname + search` so history navigation
+ * feels native without breaking React Router's push/pop model.
+ */
+function ScrollManager() {
+  const { pathname, search, hash } = useLocation();
+  const navigationType = useNavigationType();
+  const positions = useRef(new Map<string, number>());
+  const previous = useRef<string | null>(null);
 
   useEffect(() => {
-    if (hash) {
-      const el = document.querySelector(hash);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const route = `${pathname}${search}`;
+    const before = previous.current;
+
+    // The browser has not moved yet, so scrollY still belongs to the page we
+    // are leaving — remember it before overriding the viewport.
+    if (before !== null) positions.current.set(before, window.scrollY);
+    previous.current = route;
+
+    const scrollToHash = () => {
+      if (!hash) return false;
+      const target = document.querySelector(hash);
+      if (!target) return false;
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return true;
+    };
+
+    // Same page (hash or query update): never reset the viewport.
+    if (before === route) {
+      if (hash) scrollToHash();
+      return;
+    }
+
+    if (navigationType === 'POP') {
+      const saved = positions.current.get(route);
+      if (saved !== undefined) {
+        window.scrollTo({ top: saved, left: 0, behavior: 'auto' });
         return;
       }
     }
-    window.scrollTo(0, 0);
-  }, [pathname, hash]);
+
+    if (scrollToHash()) return;
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [pathname, search, hash, navigationType]);
 
   return null;
 }
@@ -140,15 +190,24 @@ function RequireAdmin({ children }: { children: ReactNode }) {
 export function App() {
   return (
     <BrowserRouter>
+      {/* Respect `prefers-reduced-motion`: transform-based motion is dropped
+          site-wide while opacity fades remain. */}
+      <MotionConfig reducedMotion="user">
       <AuthProvider>
         <SettingsProvider>
         <ErrorBoundary>
+          <ScrollManager />
           <Suspense fallback={<PageLoader />}>
             <Routes>
               {/* ---- Auth (no public chrome) ---- */}
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
               <Route path="/verify-otp" element={<VerifyOtp />} />
+              {/* Recovery + invitation landings: the session arrives in the URL
+                  hash, so these must be reachable WITHOUT a session first. */}
+              <Route path="/forgot-password" element={<ForgotPassword />} />
+              <Route path="/reset-password" element={<ResetPassword />} />
+              <Route path="/accept-invitation" element={<AcceptInvitation />} />
 
               {/* ---- Admin (independent chrome + independent login) ---- */}
               <Route path="/admin/login" element={<AdminLogin />} />
@@ -205,6 +264,8 @@ export function App() {
                 <Route path="edit-profile" element={<AccountProfile />} />
                 <Route path="payments" element={<AccountPayments />} />
                 <Route path="settings" element={<AccountSettings />} />
+                <Route path="change-email" element={<AccountChangeEmail />} />
+                <Route path="security" element={<AccountSecurity />} />
                 <Route path="help" element={<AccountHelp />} />
               </Route>
 
@@ -251,7 +312,6 @@ export function App() {
                   path={path}
                   element={
                     <PublicLayout>
-                      <ScrollToTop />
                       {el}
                     </PublicLayout>
                   }
@@ -262,7 +322,6 @@ export function App() {
                 path="*"
                 element={
                   <PublicLayout>
-                    <ScrollToTop />
                     <NotFound />
                   </PublicLayout>
                 }
@@ -272,6 +331,7 @@ export function App() {
         </ErrorBoundary>
         </SettingsProvider>
       </AuthProvider>
+      </MotionConfig>
     </BrowserRouter>
   );
 }
