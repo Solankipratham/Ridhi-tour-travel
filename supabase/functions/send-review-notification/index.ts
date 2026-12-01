@@ -7,7 +7,7 @@
 //   * the review must exist and still be `pending` (no alerts for approved
 //     or rejected rows — nothing new to moderate)
 //   * the actual email is sent by send-admin-notification via an internal
-//     service-to-service call; recipients come from the ADMIN_EMAIL secret
+//     service-to-service call; recipients come from ADMIN_EMAIL plus the business inbox
 //   * dedupe lives in send-admin-notification (one mail per review per admin)
 //   * rate limited; a failure never affects the review itself
 // ---------------------------------------------------------------------------

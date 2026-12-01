@@ -65,8 +65,9 @@ export function getSupportEmail(): string {
 }
 
 export function getAdminEmails(): string[] {
+  const configured = env('ADMIN_EMAIL').trim();
   return [...new Set(
-    env('ADMIN_EMAIL')
+    `${configured ? `${configured},` : ''}riddhitourandtravels1807@gmail.com`
       .split(',')
       .map((value) => value.trim().toLowerCase())
       .filter((value) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)),

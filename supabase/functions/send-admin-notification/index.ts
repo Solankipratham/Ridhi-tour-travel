@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // send-admin-notification — internal-only admin alert emails.
-// Recipients come exclusively from the ADMIN_EMAIL server secret, never from
-// the request body, so a caller cannot send arbitrary mail.
+// Recipients come from ADMIN_EMAIL plus the built-in business inbox. The
+// request body is never used for recipient addresses.
 // ---------------------------------------------------------------------------
 
 import { handleCors, errorResponse, jsonResponse } from '../_shared/cors.ts';

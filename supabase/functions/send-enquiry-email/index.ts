@@ -97,7 +97,7 @@ Deno.serve(async (req) => {
         },
         body: JSON.stringify({
           from: "Riddhi Tour & Travels <notifications@gymsword.com>",
-          to: ["solankipratham001@gmail.com"],
+          to: ["riddhitourandtravels1807@gmail.com"],
           reply_to: email,
           subject: `New Travel Enquiry - ${name}`,
           html: emailHtml,
