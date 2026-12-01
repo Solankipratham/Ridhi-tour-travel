@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { fakeSupabase } from '../helpers';
-import { WHATSAPP_UNAVAILABLE_LABEL } from '../../src/lib/whatsapp';
+import { TEAM_WHATSAPP_MESSAGE } from '../../src/lib/whatsapp';
 
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => fakeSupabase.createClient(),

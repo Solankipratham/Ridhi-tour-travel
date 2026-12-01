@@ -66,8 +66,7 @@ enable_confirmations = true
 # Fast2SMS is used for delivery; Supabase generates and verifies the OTP.
 enable_phone_autosignup = false
 
-[auth.external.smtp]
-enabled = true
+
 # Values come from `supabase secrets set`, not from this file.
 # secret = "smtp://user:pass@host:587"
 

@@ -3,12 +3,12 @@ import { ADMIN_EMAILS, isAdminEmail } from '../../src/lib/constants';
 
 describe('central administrator allowlist', () => {
   it('ships the temporary testing admin address by default', () => {
-    expect(ADMIN_EMAILS).toContain('solankipratham001@gmail.com');
+    expect(ADMIN_EMAILS).toContain('riddhitourandtravels1807@gmail.com');
   });
 
   it('accepts the address regardless of case or surrounding spaces', () => {
-    expect(isAdminEmail('solankipratham001@gmail.com')).toBe(true);
-    expect(isAdminEmail('  SolankiPratham001@GMAIL.COM ')).toBe(true);
+    expect(isAdminEmail('riddhitourandtravels1807@gmail.com')).toBe(true);
+    expect(isAdminEmail('  RiddhiTourAndTravels1807@GMAIL.COM ')).toBe(true);
   });
 
   it('rejects empty, malformed and unlisted addresses', () => {
@@ -18,6 +18,7 @@ describe('central administrator allowlist', () => {
     expect(isAdminEmail('not-an-email')).toBe(false);
     expect(isAdminEmail('someone@example.com')).toBe(false);
     expect(isAdminEmail('@gmail.com')).toBe(false);
+    expect(isAdminEmail('solankipratham001@gmail.com')).toBe(false);
   });
 
   it('only exposes lower-cased, well-formed addresses (never a secret)', () => {

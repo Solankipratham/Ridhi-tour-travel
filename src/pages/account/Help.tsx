@@ -5,7 +5,7 @@ import {
 import { WhatsAppLink } from '@/components/whatsapp/WhatsAppLink';
 import { useBusiness } from '@/context/SettingsContext';
 import { contactNumbers, telHref } from '@/lib/constants';
-import { genericEnquiryMessage, WHATSAPP_UNAVAILABLE_LABEL } from '@/lib/whatsapp';
+import { genericEnquiryMessage } from '@/lib/whatsapp';
 
 const QUICK_LINKS = [
   { to: '/faq', label: 'Frequently asked questions', hint: 'Common booking and travel answers', icon: FileText },
@@ -19,7 +19,6 @@ export default function Help() {
   const business = useBusiness();
   const phones = contactNumbers();
   const hasEmail = business.email.includes('@');
-  const whatsappReady = Boolean(business.whatsapp);
 
   return (
     <div className="space-y-5">
@@ -82,9 +81,7 @@ export default function Help() {
             <MessageCircle size={18} aria-hidden />
           </span>
           <h3 className="font-sans text-base font-semibold text-portal-ink">WhatsApp</h3>
-          <p className="portal-copy mt-1">
-            {whatsappReady ? 'Chat with our team about a booking.' : WHATSAPP_UNAVAILABLE_LABEL}
-          </p>
+          <p className="portal-copy mt-1">Chat with our team about a booking.</p>
           <WhatsAppLink
             message={genericEnquiryMessage('my account booking')}
             className="portal-btn-primary mt-3 w-full !text-xs"

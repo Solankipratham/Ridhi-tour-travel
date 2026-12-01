@@ -55,7 +55,7 @@ export const SITE = {
  * To go live: change the address below (and/or set `VITE_ADMIN_EMAILS`), and
  * make sure the matching account is the one granted `admin` in `user_roles`.
  */
-const BUILTIN_ADMIN_EMAILS = 'solankipratham001@gmail.com';
+const BUILTIN_ADMIN_EMAILS = 'riddhitourandtravels1807@gmail.com';
 const ENV_ADMIN_EMAILS = (import.meta.env.VITE_ADMIN_EMAILS as string | undefined) ?? '';
 
 function normaliseEmailList(raw: string): string[] {

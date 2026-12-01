@@ -1,12 +1,12 @@
 /**
  * Central WhatsApp configuration, URL builder and message templates.
  *
- * Public enquiry CTAs use a single WhatsApp Business number. It is deliberately
- * blank until the business supplies that number: while blank, every WhatsApp
- * action renders as a disabled "coming soon" control. The two published team
- * numbers are published as tel: links on the Contact page and in the footer,
- * and are offered as chat destinations ONLY by the contact popup through
- * `teamContactLink()` — never by the generic business CTA builders.
+ * All public, account, admin and auth WhatsApp CTAs open the premium contact
+ * popup. The popup offers the two published team members as chat destinations
+ * through `teamContactLink()` and prefills the caller's message. Those numbers
+ * are published as tel: links as well, but are never used by a generic CTA to
+ * jump straight to a wa.me URL. A WhatsApp Business number may still be stored
+ * for other integrations; it is no longer required for a CTA to work.
  */
 
 export const WHATSAPP_SETTINGS_KEYS = {
@@ -15,7 +15,10 @@ export const WHATSAPP_SETTINGS_KEYS = {
   floatingButton: 'whatsapp_floating_enabled',
 } as const;
 
-/** Shown on every WhatsApp control while the business number is blank. */
+/**
+ * Legacy copy retained for admin guidance and older tests. It is deliberately
+ * no longer used to disable WhatsApp CTAs: every CTA now opens the popup.
+ */
 export const WHATSAPP_UNAVAILABLE_LABEL = 'WhatsApp enquiries coming soon';
 
 /**
@@ -67,8 +70,10 @@ export function resolveWhatsappNumber(settings?: SettingsLike, fallback?: string
 }
 
 /**
- * Builds a prefilled wa.me link. Returns an empty string until a WhatsApp
- * Business number is configured, which makes callers render a disabled control.
+ * Builds a prefilled wa.me link for an explicitly supplied business number.
+ * Returns an empty string for invalid or personal call numbers. WhatsApp CTAs
+ * no longer call this directly; they open the popup, which uses
+ * `teamContactLink()` with the centrally configured team contacts.
  */
 export function whatsappLink(message: string, number?: string | null): string {
   const digits = businessWhatsappDigits(number);

@@ -57,11 +57,11 @@ export default function AdminContent() {
           orderBy={{ column: 'key', ascending: true }}
           notice={
             'Core keys: phone, email, address, hours, business_name. '
-            + 'Set whatsapp_business_number to the real WhatsApp Business number '
-            + '(10-digit Indian mobile or with +91). Leave it blank to keep enquiry buttons disabled with '
-            + '“WhatsApp enquiries coming soon”. whatsapp_floating_enabled (true/false) controls the floating button. '
-            + 'The published personal call numbers are tel: links only on the Contact page and in the footer; '
-            + 'they are intentionally blocked as WhatsApp destinations.'
+            + 'whatsapp_business_number is no longer required for website CTAs: every WhatsApp button opens the '
+            + 'premium contact popup with Anshul and Dhirendra and the caller’s message prefilled. '
+            + 'whatsapp_floating_enabled (true/false) controls the floating button. '
+            + 'The published personal call numbers remain tel: links on the Contact page and in the footer; '
+            + 'team chat links are created only inside the contact popup.'
           }
           validate={(v) => (String(v.key ?? '').trim().length >= 2 ? null : 'Key is required.')}
         />

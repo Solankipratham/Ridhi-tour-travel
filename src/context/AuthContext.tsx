@@ -301,13 +301,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       options: { shouldCreateUser: false },
     });
 
-    if (error) {
-      logAuthError('phone-login', 'request', error);
-      if (isMissingAccount(error)) return { error: NO_ACCOUNT_PHONE_MESSAGE };
-      if (isRateLimit(error)) return { error: 'Too many attempts. Please wait a minute before retrying.' };
-      if (errorMessage(error).includes('sms')) return { error: 'SMS could not be sent. Please try again later.' };
-      return { error: 'Could not start phone verification. Please try again.' };
-    }
+  if (error) {
+  logAuthError('registration', 'request', error);
+
+  // TEMPORARY DEVELOPMENT DIAGNOSTICS
+  console.error('[Registration OTP Diagnostic]', {
+    message: error.message,
+    status: error.status,
+    code: error.code,
+  });
+
+  if (isDuplicate(error)) {
+    return { error: 'An account already exists with this email. Please sign in.' };
+  }
+
+  if (isWeakPassword(error)) {
+    return { error: `Choose a stronger password with at least ${PASSWORD_MIN} characters.` };
+  }
+
+  if (isRateLimit(error)) {
+    return { error: null, rateLimited: true };
+  }
+
+  return { error: error.message || 'Could not send the verification email. Please try again.' };
+}
     debugAuth('phone-login', 'request:ok');
     return { error: null };
   }, []);
@@ -402,10 +419,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (!cleanEmail && !e164) return { exists: null, error: 'Enter an email address or mobile number.' };
 
-      const { data, error } = await supabase.rpc('auth_identity_exists', {
-        p_email: cleanEmail,
-        p_phone: e164,
-      });
+   const { data, error } = await supabase.rpc('auth_identity_exists', {
+  p_email: cleanEmail,
+  p_phone: e164,
+});
+
+if (import.meta.env.DEV) {
+  console.log('[Identity Check]', {
+    data,
+    dataType: typeof data,
+    error: error
+      ? {
+          code: error.code,
+          message: error.message,
+          details: error.details,
+        }
+      : null,
+  });
+}
+
+if (!error) return { exists: Boolean(data), error: null };
 
       if (!error) return { exists: Boolean(data), error: null };
 

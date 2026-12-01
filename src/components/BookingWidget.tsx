@@ -22,10 +22,7 @@ import {
 import { cn } from '@/lib/utils';
 import { Alert } from '@/components/ui';
 import { WhatsAppLink } from '@/components/whatsapp/WhatsAppLink';
-import {
-  genericEnquiryMessage,
-  WHATSAPP_UNAVAILABLE_LABEL,
-} from '@/lib/whatsapp';
+import { genericEnquiryMessage } from '@/lib/whatsapp';
 import { useBookingServices } from '@/hooks/useSiteContent';
 
 const TAB_ICONS: Record<BookingType, typeof ArrowRight> = {
@@ -616,9 +613,8 @@ export function BookingWidget({
             WhatsApp enquiry
           </p>
           <p className="text-[11px] leading-relaxed text-emerald-800/80">
-            {business.whatsapp
-              ? 'Submitting opens WhatsApp with your complete enquiry. It is also saved here only after our system confirms it.'
-              : `${WHATSAPP_UNAVAILABLE_LABEL}. Please use this form — we'll confirm your enquiry by phone.`}
+            Nothing opens automatically. After your enquiry is saved, you can
+            optionally continue on WhatsApp with a prefilled summary of your trip.
           </p>
         </div>
 

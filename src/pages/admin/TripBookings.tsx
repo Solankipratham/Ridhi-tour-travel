@@ -429,9 +429,9 @@ export default function AdminTripBookings() {
                 <MessageCircle size={17} className="text-gold-500" aria-hidden /> WhatsApp messages
               </h3>
               <p className="mb-4 text-xs text-navy-500">
-                {business.whatsapp
-                  ? 'Opens a chat with your configured business number. Nothing is sent automatically.'
-                  : 'No business WhatsApp configured yet — add it in Admin → Content → Business settings to enable these actions.'}
+                Opens the same premium contact popup customers see, with the
+                selected message prefilled. Choose Anshul or Dhirendra to start
+                the chat; nothing is sent automatically.
               </p>
               <div className="flex flex-wrap gap-2">
                 {whatsappActions.map((a) => (

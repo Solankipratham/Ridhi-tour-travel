@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { fakeSupabase } from '../helpers';
 
@@ -9,6 +9,7 @@ vi.mock('@supabase/supabase-js', () => ({
 }));
 
 import { ServicesSection } from '../../src/components/home/PremiumSections';
+import { SERVICE_WHATSAPP_MESSAGES } from '../../src/lib/whatsapp';
 
 describe('ServicesSection', () => {
   it('shows the four requested services with exact descriptions', async () => {
@@ -33,9 +34,18 @@ describe('ServicesSection', () => {
     const enquireButtons = screen.getAllByRole('button', { name: /^Enquire for / });
     expect(enquireButtons).toHaveLength(4);
     for (const button of enquireButtons) {
-      expect(button).toBeDisabled();
-      expect(button).toHaveAttribute('title', 'WhatsApp enquiries coming soon');
+      expect(button).toBeEnabled();
+      expect(button).toHaveAttribute('aria-haspopup', 'dialog');
     }
     expect(container.querySelectorAll('a[href^="https://wa.me/"]')).toHaveLength(0);
+
+    fireEvent.click(enquireButtons[0]!);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    const anshul = screen.getByRole('link', { name: 'Chat with Anshul Tiwari on WhatsApp' });
+    expect(anshul).toHaveAttribute(
+      'href',
+      `https://wa.me/919106453735?text=${encodeURIComponent(SERVICE_WHATSAPP_MESSAGES.corporate!)}`,
+    );
   });
 });
