@@ -42,11 +42,12 @@ export function VehicleCard({ vehicle, category, whatsapp, index = 0, tripDetail
   const waMessage = vehicleEnquiryMessage({ ...tripDetails, vehicle: name });
   const features = vehicle.features?.filter(Boolean) ?? [];
 
+  // Category changes must render immediately. A whileInView entrance can leave
+  // filtered cards at opacity 0 until the browser reports another intersection.
   const motionProps = reduceMotion ? {} : {
-    initial: { opacity: 0, y: 18 },
-    whileInView: { opacity: 1, y: 0 },
-    viewport: { once: true, margin: '-60px' },
-    transition: { duration: 0.38, delay: Math.min(index * 0.045, 0.24) },
+    initial: { opacity: 1, y: 0 },
+    animate: { opacity: 1, y: 0 },
+    transition: { duration: 0.12, delay: Math.min(index * 0.025, 0.1) },
   };
 
   return (

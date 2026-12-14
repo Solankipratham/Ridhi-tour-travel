@@ -13,8 +13,8 @@ export interface LazyImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>
 }
 
 /**
- * Lazy-loaded image with blur-up placeholder and graceful error state.
- * Uses native loading="lazy" + decoding="async" for Core Web Vitals.
+ * Fast image renderer with blur-up placeholder and graceful error state.
+ * Vehicle cards opt in to eager loading so category changes show photos immediately.
  */
 export function LazyImage({ src, alt, className, aspect = 'aspect-[4/3]', fallbackSrc, priority = false, onLoad, onError, ...rest }: LazyImageProps) {
   const [activeSrc, setActiveSrc] = useState(src);
@@ -41,7 +41,7 @@ export function LazyImage({ src, alt, className, aspect = 'aspect-[4/3]', fallba
           src={activeSrc}
           alt={alt}
           loading={priority ? 'eager' : 'lazy'}
-          decoding="async"
+          decoding={priority ? 'sync' : 'async'}
           {...fetchPriorityProps}
           onLoad={(event) => {
             setLoaded(true);

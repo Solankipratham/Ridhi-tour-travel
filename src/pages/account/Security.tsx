@@ -192,8 +192,7 @@ export default function AccountSecurity() {
 
           <p className="mb-4 text-sm text-navy-600">
             Sensitive changes — like updating your password — require a fresh code sent to{' '}
-            <strong className="text-navy-900">{user?.email}</strong>. This is a real Supabase
-            reauthentication, not a formality.
+            <strong className="text-navy-900">{user?.email}</strong>. This is a real Supabase reauthentication, not a formality.
           </p>
 
           {reauthError && <div className="mb-4"><Alert type="error">{reauthError}</Alert></div>}

@@ -1,44 +1,74 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { ArrowLeft, ArrowRight, LockKeyhole, ShieldCheck } from 'lucide-react';
-import { Seo } from '@/components/Seo';
-import { Alert } from '@/components/ui';
-import { BrandLogo } from '@/components/BrandLogo';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, LockKeyhole } from 'lucide-react';
+import AuthShell, { AUTH_INPUT_CLASS, AUTH_LABEL_CLASS, AUTH_LINK_CLASS, AUTH_PRIMARY_BUTTON_CLASS } from '@/pages/auth/AuthShell';
 import { useAuth } from '@/context/AuthContext';
-import { SITE } from '@/lib/constants';
 import { passwordSchema } from '@/lib/validation';
-import { TRAVEL_IMAGE_BACKGROUND } from '@/lib/imageFallbacks';
+import { supabase } from '@/lib/supabase';
 
-/**
- * Recovery-link landing page. Supabase Auth verifies the emailed link and
- * establishes a session (detectSessionInUrl); this screen then lets the user
- * choose a new password through the real updateUser() call. Without a session
- * it points back to /forgot-password instead of pretending a reset happened.
- */
+interface ResetLocationState {
+  email?: string;
+  recoveryVerified?: boolean;
+}
+
+function getPasswordStrength(value: string) {
+  if (!value) return null;
+  const score = [
+    value.length >= 8,
+    value.length >= 12,
+    /[a-z]/.test(value) && /[A-Z]/.test(value),
+    /\d/.test(value),
+    /[^A-Za-z0-9]/.test(value),
+  ].filter(Boolean).length;
+  const label = score <= 1 ? 'Weak' : score === 2 ? 'Fair' : score <= 4 ? 'Good' : 'Strong';
+  return { score, label };
+}
+
 export default function ResetPassword() {
-  const { user, loading, setPassword, signOut } = useAuth();
+  const { setPassword, signOut } = useAuth();
+  const location = useLocation();
   const navigate = useNavigate();
-
+  const state = (location.state as ResetLocationState | null) ?? {};
+  const email = state.email ?? '';
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [sessionChecked, setSessionChecked] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [sessionFailure, setSessionFailure] = useState('');
+  const strength = getPasswordStrength(newPassword);
 
-  // Give the URL-hash session a moment to materialise before deciding.
   useEffect(() => {
-    if (loading) return;
-    const id = window.setTimeout(() => setSessionChecked(true), 400);
-    return () => window.clearTimeout(id);
-  }, [loading]);
+    let active = true;
+    if (!state.recoveryVerified) {
+      navigate('/forgot-password', {
+        replace: true,
+        state: { notice: 'Verify a recovery code before choosing a new password.' },
+      });
+      return () => { active = false; };
+    }
+
+    supabase.auth.getUser().then(({ data, error: sessionError }) => {
+      if (!active) return;
+      if (sessionError || !data.user) {
+        navigate('/forgot-password', {
+          replace: true,
+          state: { notice: 'Your recovery session is missing or expired. Request a new recovery code.' },
+        });
+        return;
+      }
+      setCheckingSession(false);
+    }).catch(() => {
+      if (!active) return;
+      setSessionFailure('We could not verify your recovery session. Please try again.');
+      setCheckingSession(false);
+    });
+    return () => { active = false; };
+  }, [navigate, state.recoveryVerified]);
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setError('');
-    setNotice('');
-
     const parsed = passwordSchema.safeParse({ password: newPassword, confirm: confirmPassword });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Choose a valid password.');
@@ -47,170 +77,98 @@ export default function ResetPassword() {
 
     setSubmitting(true);
     try {
-      const result = await setPassword(newPassword);
+      const result = await setPassword(parsed.data.password);
       if (result.error) {
         setError(result.error);
         return;
       }
-      setNotice('Password updated. Taking you to your account…');
-      window.setTimeout(() => navigate('/account', { replace: true }), 900);
+      await signOut();
+      navigate('/login', { replace: true, state: { passwordUpdated: true } });
     } catch {
-      setError('Could not save your password. Please try again.');
+      setError('Could not update your password. Please try again.');
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <>
-      <Seo
-        title="Set a new password"
-        description="Choose a new password for your Riddhi Tour & Travels account."
-        path="/reset-password"
-        noindex
-      />
-
-      <div className="grid min-h-screen lg:grid-cols-2">
-        <div className="relative hidden overflow-hidden bg-navy-950 lg:block">
-          <div
-            aria-hidden
-            className="absolute inset-0 opacity-30"
-            style={{
-              backgroundImage: TRAVEL_IMAGE_BACKGROUND,
-              backgroundSize: 'cover',
-              backgroundPosition: 'center',
-            }}
-          />
-          <div className="relative flex h-full flex-col justify-between p-12">
-            <Link to="/" className="flex items-center gap-2.5">
-              <BrandLogo size="lg" tone="dark" className="h-10 sm:h-11" alt={SITE.name} />
-              <span className="font-display text-lg font-semibold text-white">
-                Riddhi <span className="text-gold-400">Tour &amp; Travels</span>
-              </span>
-            </Link>
+    <AuthShell
+      seoTitle="Set a new password"
+      seoDescription="Choose a new password for your Riddhi Tour & Travels account."
+      path="/reset-password"
+      eyebrow="Password reset"
+      heading="Choose a new password"
+      intro={email
+        ? `Your recovery code for ${email} is verified. Choose a new password.`
+        : 'Your recovery code is verified. Choose a new password.'}
+      error={error || sessionFailure}
+      info={checkingSession ? 'Checking your recovery session…' : undefined}
+      footer={<p className="text-sm text-[#202124]/60">Need a new code? <Link to="/forgot-password" className={AUTH_LINK_CLASS}>Request another</Link></p>}
+    >
+      {checkingSession ? (
+        <p role="status" className="text-center text-sm text-[#202124]/60">Checking your recovery session…</p>
+      ) : sessionFailure ? (
+        <Link to="/forgot-password" className={AUTH_LINK_CLASS}>Request a new recovery code</Link>
+      ) : (
+        <>
+          <Link to="/login" className="mb-6 inline-flex items-center gap-1.5 text-sm text-[#202124]/60 hover:text-[#202124]">
+            <ArrowLeft size={15} aria-hidden /> Back to sign in
+          </Link>
+          <span className="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[#202124] text-[#B88A3B]">
+            <LockKeyhole size={23} aria-hidden />
+          </span>
+          <form onSubmit={onSubmit} noValidate className="space-y-4">
             <div>
-              <h2 className="max-w-md font-display text-3xl font-semibold leading-tight text-white">
-                One strong password, verified end to end.
-              </h2>
-              <ul className="mt-6 space-y-3 text-sm text-navy-200">
-                <li className="flex items-center gap-2.5">
-                  <ShieldCheck size={16} className="text-emerald-400" aria-hidden /> Stored only inside Supabase Auth
-                </li>
-                <li className="flex items-center gap-2.5">
-                  <ShieldCheck size={16} className="text-emerald-400" aria-hidden /> Single-use recovery links
-                </li>
-                <li className="flex items-center gap-2.5">
-                  <ShieldCheck size={16} className="text-emerald-400" aria-hidden /> Old sessions can be signed out
-                </li>
-              </ul>
-            </div>
-            <p className="text-xs text-navy-500">Protected by Supabase Auth and Row Level Security.</p>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-center px-5 py-12 sm:px-10">
-          <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45 }}
-            className="w-full max-w-md"
-          >
-            <Link to="/login" className="mb-8 inline-flex items-center gap-2 lg:hidden">
-              <BrandLogo size="md" tone="light" className="h-9" alt={SITE.name} />
-              <span className="font-display font-semibold text-navy-950">Riddhi Travels</span>
-            </Link>
-
-            <Link to="/login" className="mb-6 inline-flex items-center gap-1.5 text-sm text-navy-500 hover:text-navy-800">
-              <ArrowLeft size={15} aria-hidden /> Back to sign in
-            </Link>
-
-            <span className="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-navy-950 text-gold-400">
-              <LockKeyhole size={24} aria-hidden />
-            </span>
-
-            {loading || !sessionChecked ? (
-              <>
-                <h1 className="mb-1 font-display text-3xl font-semibold text-navy-950">Checking your link…</h1>
-                <p className="mb-7 text-sm text-navy-600">Verifying your password reset request.</p>
-                <div className="rounded-xl border border-navy-100 bg-navy-50 px-4 py-3 text-sm text-navy-600">
-                  One moment while we confirm your reset link.
+              <label htmlFor="reset-password" className={AUTH_LABEL_CLASS}>New password</label>
+              <input
+                id="reset-password"
+                type="password"
+                className={AUTH_INPUT_CLASS}
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={72}
+                value={newPassword}
+                onChange={(event) => { setNewPassword(event.target.value); setError(''); }}
+                required
+              />
+              {strength && (
+                <div className="mt-2" aria-live="polite">
+                  <div
+                    className="flex gap-1"
+                    role="progressbar"
+                    aria-label="Password strength"
+                    aria-valuemin={0}
+                    aria-valuemax={5}
+                    aria-valuenow={strength.score}
+                  >
+                    {Array.from({ length: 5 }, (_, index) => (
+                      <span key={index} className={`h-1.5 flex-1 rounded-full ${index < strength.score ? 'bg-[#B88A3B]' : 'bg-[#202124]/10'}`} />
+                    ))}
+                  </div>
+                  <p className="mt-1 text-xs text-[#202124]/65">Password strength: {strength.label}</p>
                 </div>
-              </>
-            ) : user ? (
-              <>
-                <p className="section-eyebrow mb-2">Link verified</p>
-                <h1 className="mb-1 font-display text-3xl font-semibold text-navy-950">Choose a new password</h1>
-                <p className="mb-7 text-sm text-navy-600">
-                  Your reset link is valid. Pick a password of at least 8 characters.
-                </p>
-
-                {error && <div className="mb-4"><Alert type="error">{error}</Alert></div>}
-                {notice && <div className="mb-4"><Alert type="success">{notice}</Alert></div>}
-
-                <form onSubmit={onSubmit} noValidate className="space-y-4">
-                  <div>
-                    <label htmlFor="reset-password" className="label">New password</label>
-                    <input
-                      id="reset-password"
-                      type="password"
-                      className="input"
-                      autoComplete="new-password"
-                      minLength={8}
-                      maxLength={72}
-                      value={newPassword}
-                      onChange={(e) => { setNewPassword(e.target.value); setError(''); }}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="reset-confirm" className="label">Confirm password</label>
-                    <input
-                      id="reset-confirm"
-                      type="password"
-                      className="input"
-                      autoComplete="new-password"
-                      minLength={8}
-                      maxLength={72}
-                      value={confirmPassword}
-                      onChange={(e) => { setConfirmPassword(e.target.value); setError(''); }}
-                      required
-                    />
-                  </div>
-                  <button type="submit" disabled={submitting} className="btn-primary w-full !py-3">
-                    {submitting ? 'Saving…' : (<>Save password <ArrowRight size={16} aria-hidden /></>)}
-                  </button>
-                </form>
-
-                <button
-                  type="button"
-                  onClick={async () => { await signOut(); navigate('/login', { replace: true }); }}
-                  className="mt-4 w-full text-center text-sm font-semibold text-navy-500 hover:text-navy-800"
-                >
-                  Cancel and sign out
-                </button>
-              </>
-            ) : (
-              <>
-                <p className="section-eyebrow mb-2">Link expired</p>
-                <h1 className="mb-1 font-display text-3xl font-semibold text-navy-950">This reset link is no longer valid</h1>
-                <p className="mb-7 text-sm text-navy-600">
-                  Reset links are single-use and expire quickly. Request a fresh code and we&apos;ll
-                  get you back in.
-                </p>
-                <Link to="/forgot-password" className="btn-primary w-full !py-3">
-                  Request a new code
-                </Link>
-                <p className="mt-6 text-center text-sm text-navy-600">
-                  Remembered it?{' '}
-                  <Link to="/login" className="font-semibold text-gold-700 hover:underline">
-                    Back to sign in
-                  </Link>
-                </p>
-              </>
-            )}
-          </motion.div>
-        </div>
-      </div>
-    </>
+              )}
+            </div>
+            <div>
+              <label htmlFor="reset-confirm" className={AUTH_LABEL_CLASS}>Confirm password</label>
+              <input
+                id="reset-confirm"
+                type="password"
+                className={AUTH_INPUT_CLASS}
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={72}
+                value={confirmPassword}
+                onChange={(event) => { setConfirmPassword(event.target.value); setError(''); }}
+                required
+              />
+            </div>
+            <button type="submit" disabled={submitting} className={AUTH_PRIMARY_BUTTON_CLASS}>
+              {submitting ? 'Saving…' : <>Update password <ArrowRight size={16} aria-hidden /></>}
+            </button>
+          </form>
+        </>
+      )}
+    </AuthShell>
   );
 }

@@ -138,12 +138,13 @@ const SPECS: Record<EmailTemplateKey, TemplateSpec> = {
     closing: 'If you were not expecting this invitation, you can safely ignore this email.',
   },
   magic_link: {
-    subject: 'Your secure sign-in link',
+    subject: 'Your Riddhi Tour & Travels sign-in code',
     eyebrow: 'Sign in',
-    heading: 'Your sign-in link',
-    intro: 'Use the button below to sign in to your Riddhi Tour & Travels account. This link expires shortly and can only be used once.',
-    cta: { label: 'Sign in securely', path: '/login' },
-    closing: 'If you did not request this link, you can safely ignore this email.',
+    heading: 'Your sign-in code',
+    intro: 'Use the one-time code below to sign in to your Riddhi Tour & Travels account.',
+    showOtp: true,
+    otpExpiresIn: '5 minutes',
+    closing: 'If you did not request this code, you can safely ignore this email.',
   },
   email_change: {
     subject: 'Confirm your new email address',

@@ -140,6 +140,9 @@ export function Navbar() {
           {NAV_LINKS.map((link) => (
             <NavLink
               key={link.to}
+
+
+              
               to={link.to}
               end={link.to === '/'}
               className={({ isActive }) =>

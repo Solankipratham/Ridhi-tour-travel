@@ -1,3 +1,4 @@
+
 // ---------------------------------------------------------------------------
 // _shared/cors.ts — strict CORS with an explicit origin allowlist.
 // ---------------------------------------------------------------------------
@@ -11,25 +12,45 @@ export const DEFAULT_ALLOWED_ORIGINS = [
 
 export function getAllowedOrigins(): string[] {
   const fromEnv = Deno.env.get('ALLOWED_ORIGINS');
+
   if (fromEnv && fromEnv.trim().length > 0) {
     return fromEnv
       .split(',')
       .map((o) => o.trim().replace(/\/$/, ''))
       .filter((o) => /^https?:\/\/[^/\s]+$/.test(o));
   }
+
   return DEFAULT_ALLOWED_ORIGINS;
 }
 
-export function corsHeaders(origin: string | null): Record<string, string> {
+export function corsHeaders(
+  origin: string | null,
+): Record<string, string> {
   const allowed = getAllowedOrigins();
-  const isAllowed = origin !== null && allowed.includes(origin.replace(/\/$/, ''));
+  const normalizedOrigin = origin?.replace(/\/$/, '') ?? null;
+  const isAllowed =
+    normalizedOrigin !== null && allowed.includes(normalizedOrigin);
 
   return {
-    // Reflect only approved origins; never a wildcard.
-    'Access-Control-Allow-Origin': isAllowed ? origin.replace(/\/$/, '') : allowed[0] ?? '',
-    'Access-Control-Allow-Headers':
-      'authorization, x-client-info, apikey, content-type, x-supabase-hook-signature, x-supabase-hook-event, x-razorpay-signature',
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+    // Reflect only approved origins; never use a wildcard.
+    'Access-Control-Allow-Origin': isAllowed
+      ? normalizedOrigin
+      : allowed[0] ?? '',
+
+    'Access-Control-Allow-Headers': [
+      'authorization',
+      'x-client-info',
+      'apikey',
+      'content-type',
+      'x-application-name',
+      'x-supabase-hook-signature',
+      'x-supabase-hook-event',
+      'x-razorpay-signature',
+    ].join(', '),
+
+    'Access-Control-Allow-Methods':
+      'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+
     'Access-Control-Max-Age': '86400',
     'Access-Control-Allow-Credentials': 'false',
     'Vary': 'Origin',
@@ -43,6 +64,7 @@ export function handleCors(req: Request): Response | null {
       headers: corsHeaders(req.headers.get('Origin')),
     });
   }
+
   return null;
 }
 
@@ -71,5 +93,9 @@ export function errorResponse(
   origin: string | null = null,
   code = 'error',
 ): Response {
-  return jsonResponse({ error: message, code }, status, origin);
+  return jsonResponse(
+    { error: message, code },
+    status,
+    origin,
+  );
 }

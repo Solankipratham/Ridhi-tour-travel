@@ -2,7 +2,8 @@
 // send-auth-email/delivery.ts — pure decision logic for the Supabase Auth
 // send-email hook. These tests pin the security invariants:
 //   * security notifications carry NO token
-//   * invite/magic-link links are built from the token HASH only
+//   * invitation links are built from the token HASH only
+//   * magic-link sign-ins deliver the six-digit OTP, never a URL
 //   * email_change sends dual OTPs (current + new address)
 //   * OTP flows reject anything that is not a 6–8 digit code
 // ---------------------------------------------------------------------------
@@ -16,6 +17,7 @@ import {
   SECURITY_MESSAGES,
   type BuildDeliveriesInput,
 } from '../../supabase/functions/send-auth-email/delivery.ts';
+import { renderEmail } from '../../supabase/functions/_shared/email-templates.ts';
 
 const USER_ID = '3f1a5b7c-9d2e-4f6a-8b1c-2d3e4f5a6b7c';
 const VERIFY_ORIGIN = 'https://oqcuvyytcgwkhzwbdcbd.supabase.co/auth/v1/verify';
@@ -110,7 +112,7 @@ describe('buildDeliveries — OTP flows', () => {
   });
 });
 
-describe('buildDeliveries — link flows (invite / magiclink)', () => {
+describe('buildDeliveries — link flows (invite)', () => {
   it('invite with token_hash becomes a verify link, not an OTP', () => {
     const result = buildDeliveries(base({ action: 'invite', tokenHash: HASH, token: '' }));
     expect(result.ok).toBe(true);
@@ -123,22 +125,18 @@ describe('buildDeliveries — link flows (invite / magiclink)', () => {
     }
   });
 
-  it('magiclink with token_hash becomes a verify link', () => {
-    const result = buildDeliveries(base({ action: 'magiclink', tokenHash: HASH, token: '' }));
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.deliveries[0]!.link).toContain('type=magiclink');
-      expect(result.deliveries[0]!.otp).toBe('');
-    }
-  });
-
-  it('falls back to OTP when no token_hash is provided', () => {
-    const result = buildDeliveries(base({ action: 'magiclink', tokenHash: '', token: '654321' }));
+  it('magiclink with token_hash still delivers the generated OTP, not a verify link', () => {
+    const result = buildDeliveries(base({ action: 'magiclink', tokenHash: HASH, token: '654321' }));
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.deliveries[0]!.link).toBeUndefined();
       expect(result.deliveries[0]!.otp).toBe('654321');
     }
+  });
+
+  it('rejects magiclink without an OTP instead of silently sending a clickable link', () => {
+    const result = buildDeliveries(base({ action: 'magiclink', tokenHash: HASH, token: '' }));
+    expect(result).toEqual({ ok: false, code: 'missing_recipient_or_code' });
   });
 
   it('invite without recipient fails', () => {
@@ -252,10 +250,14 @@ describe('selectAuthTemplate', () => {
     });
   });
 
-  it('maps link flows to invite / magic_link', () => {
+  it('maps invitations to links and magiclink sign-ins to the OTP template', () => {
     expect(selectAuthTemplate('invite', true)).toEqual({
       templateKey: 'invite',
       emailType: 'invite',
+    });
+    expect(selectAuthTemplate('magiclink', false)).toEqual({
+      templateKey: 'magic_link',
+      emailType: 'magic_link',
     });
     expect(selectAuthTemplate('magiclink', true)).toEqual({
       templateKey: 'magic_link',
@@ -289,9 +291,25 @@ describe('selectAuthTemplate', () => {
     });
   });
 
-  it('treats invite/magiclink WITHOUT a link as OTP (fallback path)', () => {
+  it('keeps invitations without a link on the fallback OTP template', () => {
     expect(selectAuthTemplate('invite', false).templateKey).toBe('signup_otp');
-    expect(selectAuthTemplate('magiclink', false).templateKey).toBe('signup_otp');
+  });
+});
+
+describe('magiclink email template', () => {
+  it('renders Supabase’s OTP as a sign-in code without a clickable sign-in link', () => {
+    const rendered = renderEmail('magic_link', {
+      otp: '654321',
+      message: buildAuthMessage('magiclink', { security: false, link: false }),
+      siteUrl: 'https://riddhitravels.in',
+    });
+
+    expect(rendered.subject).toContain('sign-in code');
+    expect(rendered.text).toContain('654321');
+    expect(rendered.text).toContain('six-digit code');
+    expect(rendered.html).toContain('654321');
+    expect(rendered.html).not.toContain('Your sign-in link');
+    expect(rendered.html).not.toContain('href="https://riddhitravels.in/login"');
   });
 });
 
@@ -307,6 +325,7 @@ describe('buildAuthMessage', () => {
 
   it('uses action-specific copy for OTP flows', () => {
     expect(buildAuthMessage('signup', { security: false, link: false })).toContain('activates');
+    expect(buildAuthMessage('magiclink', { security: false, link: false })).toContain('six-digit code');
     expect(buildAuthMessage('recovery', { security: false, link: false })).toContain(
       'password reset',
     );
@@ -315,8 +334,7 @@ describe('buildAuthMessage', () => {
     );
   });
 
-  it('returns undefined for link flows (the CTA carries the message)', () => {
+  it('returns undefined for invitation links (the CTA carries the message)', () => {
     expect(buildAuthMessage('invite', { security: false, link: true })).toBeUndefined();
-    expect(buildAuthMessage('magiclink', { security: false, link: true })).toBeUndefined();
   });
 });

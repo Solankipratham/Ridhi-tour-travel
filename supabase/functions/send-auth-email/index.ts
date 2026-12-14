@@ -134,8 +134,7 @@ Deno.serve(async (req: Request) => {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(delivery.to)) continue;
 
     const isSecurityNotice = delivery.action.endsWith('_notification');
-    const isLinkFlow = Boolean(delivery.link) &&
-      (delivery.action === 'invite' || delivery.action === 'magiclink');
+    const isLinkFlow = Boolean(delivery.link) && delivery.action === 'invite';
 
     // Template + log type selection per action (pure logic in delivery.ts).
     const { templateKey, emailType } = selectAuthTemplate(delivery.action, Boolean(delivery.link));
@@ -201,18 +200,19 @@ Deno.serve(async (req: Request) => {
         await recordActivity(supabase, {
           userId: delivery.userId,
           eventType: 'otp_sent',
-          title: delivery.action === 'invite' ? 'Invitation email sent' : 'Sign-in link emailed',
-          description: delivery.action === 'invite'
-            ? 'An invitation email was sent to the invited address.'
-            : 'A one-time sign-in link was emailed.',
+          title: 'Invitation email sent',
+          description: 'An invitation email was sent to the invited address.',
           metadata: { action: delivery.action },
         });
       } else {
+        const isSignInCode = delivery.action === 'magiclink';
         await recordActivity(supabase, {
           userId: delivery.userId,
           eventType: 'otp_sent',
-          title: 'Verification code sent',
-          description: `A verification code was emailed for ${delivery.action.replaceAll('_', ' ')}.`,
+          title: isSignInCode ? 'Sign-in code sent' : 'Verification code sent',
+          description: isSignInCode
+            ? 'A six-digit sign-in code was emailed.'
+            : `A verification code was emailed for ${delivery.action.replaceAll('_', ' ')}.`,
           metadata: { action: delivery.action },
         });
       }

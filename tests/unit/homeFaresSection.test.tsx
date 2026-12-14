@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { fakeSupabase } from '../helpers';
 
@@ -131,9 +131,14 @@ describe('HomeFaresSection', () => {
     const quoteLinks = await screen.findAllByRole('link', { name: /Get a Quote/ });
     expect(quoteLinks[0]).toHaveAttribute('href', '/book?category=suv&vehicle=demo-innova&seats=7');
 
-    const whatsapp = screen.getByRole('link', { name: 'WhatsApp Enquiry for Dzire' });
-    const href = whatsapp.getAttribute('href') ?? '';
-    expect(href.startsWith('https://wa.me/919876543210?text=')).toBe(true);
+    const whatsapp = screen.getByRole('button', { name: 'WhatsApp Enquiry for Dzire' });
+    expect(whatsapp).toHaveAttribute('aria-haspopup', 'dialog');
+    fireEvent.click(whatsapp);
+
+    const dialog = screen.getByRole('dialog', { name: /chat with our travel team/i });
+    const link = within(dialog).getByRole('link', { name: 'Chat with Anshul Tiwari on WhatsApp' });
+    const href = link.getAttribute('href') ?? '';
+    expect(href.startsWith('https://wa.me/919106453735?text=')).toBe(true);
     expect(decodeURIComponent(href.split('?text=')[1] ?? '')).toBe(
       'Hello Riddhi Tour & Travels,\n\n'
       + 'I would like to enquire about booking the following vehicle:\n\n'

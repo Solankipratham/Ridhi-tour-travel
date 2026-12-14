@@ -26,14 +26,19 @@ describe('requested vehicle fleet', () => {
     expect(new Set(DEMO_VEHICLES.map((item) => item.slug)).size).toBe(9);
   });
 
-  it('uses the supplied local photos with a recorded source URL', () => {
+  it('uses the supplied local photos with recorded provenance', () => {
     expect(DEMO_VEHICLES.every((item) => item.imagePath.startsWith('/images/vehicles/demo/'))).toBe(true);
     expect(DEMO_VEHICLES.every((item) => item.imagePath.endsWith('.jpg'))).toBe(true);
     expect(new Set(DEMO_VEHICLES.map((item) => item.imagePath)).size).toBe(9);
     expect(Object.keys(DEMO_VEHICLE_IMAGE_SOURCES).sort()).toEqual(
       DEMO_VEHICLES.map((item) => item.slug ?? item.id).sort(),
     );
-    expect(DEMO_VEHICLES.every((item) => DEMO_VEHICLE_IMAGE_SOURCES[item.slug ?? item.id]?.startsWith('https://'))).toBe(true);
+    expect(
+      DEMO_VEHICLES.every((item) => {
+        const source = DEMO_VEHICLE_IMAGE_SOURCES[item.slug ?? item.id];
+        return Boolean(source && (source.startsWith('https://') || source.startsWith('./vehicles/demo/')));
+      }),
+    ).toBe(true);
   });
 
   it('shows confirmed per-km rates only where supplied', () => {

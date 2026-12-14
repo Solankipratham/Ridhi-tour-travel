@@ -18,6 +18,7 @@ import {
   bookingRefSchema,
   emailSchema,
   adminInviteUserSchema,
+  adminDeleteCustomerSchema,
   sendAdminNotificationSchema,
   sendReviewNotificationSchema,
 } from '../../supabase/functions/_shared/validation.ts';
@@ -249,6 +250,21 @@ describe('adminInviteUserSchema', () => {
     expect(
       adminInviteUserSchema.safeParse({ email: 'newstaff@example.com', message: 'm'.repeat(501) })
         .success,
+    ).toBe(false);
+  });
+});
+
+describe('adminDeleteCustomerSchema', () => {
+  it('accepts a valid user id', () => {
+    const result = adminDeleteCustomerSchema.safeParse({ userId: UUID });
+    expect(result.success).toBe(true);
+  });
+
+  it('rejects missing, malformed and extra fields', () => {
+    expect(adminDeleteCustomerSchema.safeParse({}).success).toBe(false);
+    expect(adminDeleteCustomerSchema.safeParse({ userId: 'not-a-uuid' }).success).toBe(false);
+    expect(
+      adminDeleteCustomerSchema.safeParse({ userId: UUID, email: 'victim@example.com' }).success,
     ).toBe(false);
   });
 });

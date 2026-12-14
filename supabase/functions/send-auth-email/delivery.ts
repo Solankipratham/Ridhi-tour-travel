@@ -9,8 +9,8 @@
 // Invariants enforced here:
 //   * security notifications carry NO token and are sent to the address the
 //     account actually uses
-//   * invite/magic-link are delivered as a verify URL built from the token
-//     HASH — the raw token is never placed in a link we construct
+//   * invitations are delivered as a verify URL built from the token HASH
+//   * magic-link sign-ins are delivered as the OTP Supabase generated
 //   * OTP flows reject anything that is not a 6–8 digit code
 // ---------------------------------------------------------------------------
 
@@ -21,7 +21,7 @@ export interface Delivery {
   to: string;
   /** One-time code. Empty for link-based flows and security notices. */
   otp: string;
-  /** Pre-built verification URL for link-based flows (invite/magiclink). */
+  /** Pre-built verification URL for invitation flows. */
   link?: string;
   action: string;
   userId: string | null;
@@ -109,7 +109,7 @@ export function buildDeliveries(input: BuildDeliveriesInput): BuildDeliveriesRes
   const newToken = input.newToken;
   const tokenHash = input.tokenHash;
   const isSecurityNotice = action.endsWith('_notification');
-  const isLinkFlow = action === 'invite' || action === 'magiclink';
+  const isLinkFlow = action === 'invite';
 
   const deliveries: Delivery[] = [];
 
@@ -119,7 +119,7 @@ export function buildDeliveries(input: BuildDeliveriesInput): BuildDeliveriesRes
     if (!recipient) return { ok: false, code: 'missing_recipient' };
     deliveries.push({ to: recipient, otp: '', action, userId: input.userId, name: input.name });
   } else if (isLinkFlow && tokenHash) {
-    // Invite / magic-link are delivered as a URL built from the token hash.
+    // Invitations are delivered as a URL built from the token hash.
     const recipient = currentEmail;
     if (!recipient) return { ok: false, code: 'missing_recipient_or_code' };
     deliveries.push({
@@ -160,14 +160,13 @@ export function selectAuthTemplate(
   hasLink: boolean,
 ): { templateKey: AuthTemplateKey; emailType: EmailLogType } {
   const isSecurityNotice = action.endsWith('_notification');
-  const isLinkFlow = hasLink && (action === 'invite' || action === 'magiclink');
+  const isLinkFlow = hasLink && action === 'invite';
 
   if (isSecurityNotice) return { templateKey: 'security_alert', emailType: 'security_notification' };
   if (isLinkFlow) {
-    return action === 'invite'
-      ? { templateKey: 'invite', emailType: 'invite' }
-      : { templateKey: 'magic_link', emailType: 'magic_link' };
+    return { templateKey: 'invite', emailType: 'invite' };
   }
+  if (action === 'magiclink') return { templateKey: 'magic_link', emailType: 'magic_link' };
   if (action === 'recovery') return { templateKey: 'password_reset', emailType: 'password_reset' };
   if (action === 'email_change') return { templateKey: 'email_change', emailType: 'email_change' };
   if (action === 'reauthentication') return { templateKey: 'reauthentication', emailType: 'reauthentication' };
@@ -180,6 +179,7 @@ export function buildAuthMessage(action: string, flags: { security: boolean; lin
     return SECURITY_MESSAGES[action] ?? 'A security-relevant change was made to your account.';
   }
   if (action === 'signup') return 'This code activates your Riddhi Tour & Travels account.';
+  if (action === 'magiclink') return 'Enter this six-digit code on the sign-in screen to access your account.';
   if (action === 'recovery') return 'Enter this code on the password reset screen to choose a new password.';
   if (flags.link) return undefined;
   return `Use this code to complete the ${action.replaceAll('_', ' ')} request.`;

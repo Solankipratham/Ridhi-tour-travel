@@ -6,6 +6,7 @@ import { Seo } from '@/components/Seo';
 import { Alert } from '@/components/ui';
 import {
   useAuth,
+  OTP_EXPIRY_MINUTES,
   OTP_MAX_LENGTH,
   OTP_MIN_LENGTH,
   RESEND_COOLDOWN_SECONDS,
@@ -40,7 +41,14 @@ export default function VerifyOtp() {
   const navigate = useNavigate();
   const state = (location.state as OtpLocationState | null) ?? {};
 
-  const { verifyOtp, verifyLinkedOtp, resendOtp, refreshProfile } = useAuth();
+  const {
+    verifyOtp,
+    verifyLinkedOtp,
+    resendOtp,
+    completeCustomerRegistration,
+    pendingRegistrationEmail,
+    cancelCustomerRegistration,
+  } = useAuth();
 
   const method = state.method ?? 'phone';
   const identifier = state.identifier ?? '';
@@ -58,7 +66,10 @@ export default function VerifyOtp() {
       : passwordReset
         ? 'recovery'
         : 'login';
-  const verificationFlow = flow === 'linking' ? 'login' : flow;
+  // Registration uses the OTP-first backend flow, never Supabase's signup OTP.
+  const verificationFlow = flow === 'recovery' ? 'recovery' : 'login';
+  const registrationDraftReady = !registration ||
+    pendingRegistrationEmail === identifier.toLowerCase().trim();
 
   const [digits, setDigits] = useState<string[]>(Array(OTP_MAX_LENGTH).fill(''));
   const [error, setError] = useState('');
@@ -143,6 +154,37 @@ export default function VerifyOtp() {
           return;
         }
 
+        if (registration) {
+          if (!registrationDraftReady) {
+            setError('Your registration details are no longer available. Please register again.');
+            return;
+          }
+
+          // Only now are the Auth user, profile and session created. The
+          // password is read from AuthProvider memory inside this call.
+          const result = await completeCustomerRegistration({
+            email: identifier,
+            token: code,
+          });
+          if (result.error) {
+            const attempts = failedAttempts + 1;
+            setFailedAttempts(attempts);
+            if (attempts >= 5) setAttemptCooldown(60);
+            setError(attempts >= 5 ? 'Too many incorrect codes. Try again in 60s.' : result.error);
+            clearDigits();
+            return;
+          }
+
+          if (isSupabaseConfigured) {
+            void requestEmail('send-welcome-email', {
+              ...(state.pendingProfile?.fullName ? { name: state.pendingProfile.fullName } : {}),
+            });
+          }
+
+          navigate(from, { replace: true });
+          return;
+        }
+
         const result = await verifyOtp({ method, identifier, token: code, flow: verificationFlow });
         if (result.error) {
           const attempts = failedAttempts + 1;
@@ -153,48 +195,17 @@ export default function VerifyOtp() {
           return;
         }
 
-        // Forgot-password OTP verifies the session but deliberately lands on
-        // the login page so the new password is chosen explicitly there.
+        // The verified recovery session authorizes the Supabase password update.
         if (passwordReset) {
-          navigate('/login', {
+          navigate('/reset-password', {
             replace: true,
-            state: { passwordReset: true, from: state.originalFrom ?? from },
+            state: {
+              email: identifier,
+              from: state.originalFrom ?? from,
+              recoveryVerified: true,
+            },
           });
           return;
-        }
-
-        // Registration details are persisted ONLY after Supabase confirms the
-        // OTP. The profile row already exists via the handle_new_user trigger;
-        // this whitelisted update just confirms the captured preferences.
-        const pending = state.pendingProfile;
-        if (registration && pending?.fullName) {
-          try {
-            const { supabase } = await import('@/lib/supabase');
-            const {
-              data: { user: me },
-            } = await supabase.auth.getUser();
-            if (me) {
-              const { error: updateError } = await supabase
-                .from('profiles')
-                .update({
-                  full_name: pending.fullName.trim().slice(0, 120),
-                  notification_pref: pending.notificationPref ?? 'both',
-                })
-                .eq('id', me.id);
-              if (updateError) console.error('[verify] profile save failed', updateError.message);
-              await refreshProfile();
-            }
-          } catch {
-            // Non-fatal: the profile can be edited later in Account → Profile.
-          }
-        }
-
-        // A verified session is now available, so the welcome email function
-        // can safely derive the recipient from the authenticated user.
-        if (registration && isSupabaseConfigured) {
-          void requestEmail('send-welcome-email', {
-            ...(state.pendingProfile?.fullName ? { name: state.pendingProfile.fullName } : {}),
-          });
         }
 
         navigate(from, { replace: true });
@@ -209,16 +220,18 @@ export default function VerifyOtp() {
       linking,
       verifyLinkedOtp,
       verifyOtp,
+      completeCustomerRegistration,
       method,
       identifier,
       flow,
+      verificationFlow,
       navigate,
       passwordReset,
       state.originalFrom,
       from,
       registration,
+      registrationDraftReady,
       state.pendingProfile,
-      refreshProfile,
       clearDigits,
     ],
   );
@@ -232,9 +245,8 @@ export default function VerifyOtp() {
       return;
     }
 
-    // Support paste of the full code into any box. Six-digit projects work as
-    // well as eight-digit projects; only an eight-digit paste auto-submits so
-    // a six-digit code is never prematurely rejected.
+    // Support pasting the full code into any box. A complete paste submits
+    // immediately; a partial paste lets the customer finish typing.
     if (cleaned.length > 1) {
       const chars = cleaned.slice(0, OTP_MAX_LENGTH).split('');
       const next = Array(OTP_MAX_LENGTH).fill('');
@@ -268,14 +280,28 @@ export default function VerifyOtp() {
 
   const onResend = async () => {
     if (cooldown > 0) return;
+    if (registration && !registrationDraftReady) {
+      setError('Your registration details are no longer available. Please register again.');
+      return;
+    }
     setResendMsg('');
     setError('');
     setFailedAttempts(0);
     setAttemptCooldown(0);
     clearDigits();
     const result = await resendOtp({ method, identifier, flow, emailChangeStep });
-    if (result.error) setError(result.error);
-    else setResendMsg('A new code has been sent. Your previous code no longer works.');
+    if (result.error) {
+      setError(result.error);
+      setCooldown(RESEND_COOLDOWN_SECONDS);
+      return;
+    }
+    if (result.rateLimited) {
+      const wait = result.retryAfterSeconds ?? RESEND_COOLDOWN_SECONDS;
+      setResendMsg(`Your previous code is still valid. You can request another in ${wait}s.`);
+      setCooldown(wait);
+      return;
+    }
+    setResendMsg('A new code has been sent. Your previous code no longer works.');
     setCooldown(RESEND_COOLDOWN_SECONDS);
   };
 
@@ -304,8 +330,12 @@ export default function VerifyOtp() {
           transition={{ duration: 0.45 }}
           className="w-full max-w-md rounded-3xl border border-navy-100 bg-white p-7 shadow-card sm:p-9"
         >
-          <Link to="/login" className="mb-6 inline-flex items-center gap-1.5 text-sm text-navy-500 hover:text-navy-800">
-            <ArrowLeft size={15} aria-hidden /> Back to sign in
+          <Link
+            to={registration ? '/register' : '/login'}
+            onClick={registration ? cancelCustomerRegistration : undefined}
+            className="mb-6 inline-flex items-center gap-1.5 text-sm text-navy-500 hover:text-navy-800"
+          >
+            <ArrowLeft size={15} aria-hidden /> {registration ? 'Back to registration' : 'Back to sign in'}
           </Link>
 
           <span className="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-navy-950 text-gold-400">
@@ -316,7 +346,11 @@ export default function VerifyOtp() {
             {linking ? 'Verify your new identity' : passwordReset ? 'Confirm your email' : 'Enter your code'}
           </h1>
           <p className="mb-6 text-sm leading-relaxed text-navy-600">
-            {notice ? (
+            {notice && passwordReset ? (
+              <>
+                Enter the recovery code for <strong className="text-navy-900">{masked}</strong> if one arrived.
+              </>
+            ) : notice ? (
               <>{notice}</>
             ) : (
               <>
@@ -329,6 +363,16 @@ export default function VerifyOtp() {
           {notice && (
             <div className="mb-4">
               <Alert type="info">{notice}</Alert>
+            </div>
+          )}
+          {registration && !registrationDraftReady && (
+            <div className="mb-4">
+              <Alert type="error">
+                Your registration details are no longer available after a page reload. Please{' '}
+                <Link to="/register" onClick={cancelCustomerRegistration} className="font-semibold underline">
+                  register again
+                </Link>.
+              </Alert>
             </div>
           )}
           {error && (
@@ -383,7 +427,12 @@ export default function VerifyOtp() {
           <button
             type="button"
             onClick={() => void submit(digits.join(''))}
-            disabled={codeLength < OTP_MIN_LENGTH || codeLength > OTP_MAX_LENGTH || verifying}
+            disabled={
+              codeLength < OTP_MIN_LENGTH ||
+              codeLength > OTP_MAX_LENGTH ||
+              verifying ||
+              !registrationDraftReady
+            }
             className="btn-primary w-full !py-3"
           >
             {verifying ? 'Verifying…' : 'Verify and continue'}
@@ -395,7 +444,12 @@ export default function VerifyOtp() {
               {cooldown > 0 ? (
                 <span className="text-navy-500">Resend in {cooldown}s</span>
               ) : (
-                <button type="button" onClick={() => void onResend()} className="inline-flex items-center gap-1 font-semibold text-gold-700 hover:underline">
+                <button
+                  type="button"
+                  onClick={() => void onResend()}
+                  disabled={!registrationDraftReady}
+                  className="inline-flex items-center gap-1 font-semibold text-gold-700 hover:underline disabled:cursor-not-allowed disabled:opacity-60 disabled:no-underline"
+                >
                   <RefreshCw size={13} aria-hidden /> Resend code
                 </button>
               )}
@@ -410,8 +464,10 @@ export default function VerifyOtp() {
           </div>
 
           <p className="mt-6 rounded-lg bg-navy-50 px-3 py-2.5 text-center text-xs text-navy-500">
-            Codes expire in a few minutes and are rate-limited for your security.
-            {registration ? ' Your account is activated only after this code is verified.' : ' Your session is restored automatically.'}
+            This code expires in {OTP_EXPIRY_MINUTES} minutes and is rate-limited for your security.
+            {registration
+              ? ' Your account is created only after this code is verified.'
+              : ' Your session is restored automatically.'}
           </p>
         </motion.div>
       </div>

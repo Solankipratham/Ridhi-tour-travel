@@ -6,9 +6,9 @@ import type { DisplayVehicle } from '@/lib/fleet';
  * kept here for provenance and by `scripts/generate-demo-vehicle-images.mjs`.
  */
 export const DEMO_VEHICLE_IMAGE_SOURCES: Record<string, string> = {
-  'demo-dzire': 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTs29wnM5eEMkDile_yNTTHZRh6snQzZzZWGDtr8KVvxA&s=10',
-  'demo-hyundai-aura': 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRpMFlm1EBdUvi63Pyn2BQ7uf7fgNMKDcG8O4n3s41cfg&s=10',
-  'demo-ertiga': 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTTQuRb8G_VPQrJRIVdEb28_RQKV1IEhVZdKr9s4NWwyQ&s=10',
+  'demo-dzire': './vehicles/demo/demo-dzire.jpg',
+  'demo-hyundai-aura': './vehicles/demo/demo-hyundai-aura.jpg',
+  'demo-ertiga': './vehicles/demo/demo-ertiga.jpg',
   'demo-innova': 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ5KL8v_GXvuu8HG1YKgyN1QA1gDImYlnjyEI0kpExbsA&s=10',
   'demo-innova-crysta': 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ7GxuhnCI2xjeKYVTKjpVvQN_UTs2yCc6xgYddRxd8Yw&s=10',
   'demo-tempo-traveller': 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTGHVfvB0ZWPKekA6JFoREh1sjAfXQh1UtTDr6_pEni1Q&s=10',

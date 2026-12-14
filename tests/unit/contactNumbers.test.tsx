@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { fakeSupabase } from '../helpers';
-import { TEAM_WHATSAPP_MESSAGE } from '../../src/lib/whatsapp';
+import { CONTACTS } from '../../src/lib/constants';
+import { genericEnquiryMessage, teamContactLink } from '../../src/lib/whatsapp';
 
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => fakeSupabase.createClient(),
@@ -41,7 +42,7 @@ describe('published contact numbers', () => {
     expect(container.querySelectorAll('a[href^="https://wa.me/"]')).toHaveLength(0);
   });
 
-  it('lists both numbers in the footer and keeps WhatsApp disabled while unconfigured', () => {
+  it('lists both footer numbers and opens the shared WhatsApp popup without a business number', () => {
     const { container } = render(
       <MemoryRouter>
         <Footer />
@@ -50,10 +51,18 @@ describe('published contact numbers', () => {
 
     expect(screen.getByRole('link', { name: /9106453735 \(Anshul Tiwari\)/ })).toHaveAttribute('href', 'tel:9106453735');
     expect(screen.getByRole('link', { name: /9685380100 \(Dhirendra Solanki\)/ })).toHaveAttribute('href', 'tel:9685380100');
-
-    const whatsapp = screen.getByRole('button', { name: new RegExp(WHATSAPP_UNAVAILABLE_LABEL) });
-    expect(whatsapp).toBeDisabled();
-    expect(whatsapp).toHaveAttribute('title', WHATSAPP_UNAVAILABLE_LABEL);
     expect(container.querySelectorAll('a[href^="https://wa.me/"]')).toHaveLength(0);
+
+    const whatsapp = screen.getByRole('button', { name: /WhatsApp with Riddhi Tour & Travels/i });
+    expect(whatsapp).toBeEnabled();
+    expect(whatsapp).toHaveAttribute('aria-haspopup', 'dialog');
+
+    fireEvent.click(whatsapp);
+
+    expect(screen.getByRole('dialog', { name: /chat with our travel team/i })).toBeInTheDocument();
+    CONTACTS.forEach((contact) => {
+      const link = screen.getByRole('link', { name: `Chat with ${contact.name} on WhatsApp` });
+      expect(link).toHaveAttribute('href', teamContactLink(genericEnquiryMessage(), contact.phone));
+    });
   });
 });

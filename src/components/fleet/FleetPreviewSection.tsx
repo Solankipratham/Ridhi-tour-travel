@@ -7,7 +7,7 @@ import { VehicleGrid } from '@/components/fleet/VehicleGrid';
 import { useBusiness } from '@/context/SettingsContext';
 import { useFleetData } from '@/hooks/useFleetData';
 import { INITIAL_VISIBLE_VEHICLES, VEHICLES_PER_LOAD } from '@/data/demoVehicles';
-import { vehicleCategorySlug, type DisplayVehicle } from '@/lib/fleet';
+import { vehicleCategorySlug, vehicleImage, type DisplayVehicle } from '@/lib/fleet';
 import { useSiteContent } from '@/hooks/useSiteContent';
 
 const DEFAULT_FLEET_COPY = {
@@ -33,6 +33,17 @@ export function FleetPreviewSection() {
   const selectCategory = (slug: string) => {
     setActiveSlug(slug);
     setVisibleCount(INITIAL_VISIBLE_VEHICLES);
+
+    const nextVehicles = slug === 'all'
+      ? allVehicles
+      : allVehicles.filter((vehicle) => vehicleCategorySlug(vehicle, categories) === slug);
+
+    nextVehicles.slice(0, INITIAL_VISIBLE_VEHICLES).forEach((vehicle) => {
+      const slugForCategory = vehicleCategorySlug(vehicle, categories);
+      const image = vehicleImage(vehicle, slugForCategory);
+      const preload = new Image();
+      preload.src = image.src;
+    });
   };
 
   return (

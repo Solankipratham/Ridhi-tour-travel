@@ -197,6 +197,37 @@ export const authEmailActionSchema = z.enum([
 ]);
 
 // ---------------------------------------------------------------------------
+// customer-registration (unauthenticated OTP-first signup)
+// ---------------------------------------------------------------------------
+export const customerRegistrationRequestSchema = z
+  .object({
+    action: z.literal('request'),
+    fullName: z.string().trim().min(2).max(120),
+    email: emailSchema,
+    phone: indianPhone,
+    notificationPref: z.enum(['sms', 'email', 'both']).default('email'),
+  })
+  .strict();
+
+export const customerRegistrationVerifySchema = z
+  .object({
+    action: z.literal('verify'),
+    email: emailSchema,
+    token: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+    /** Submitted only after the OTP is verified; never persisted server-side. */
+    password: z.string().min(8).max(72),
+  })
+  .strict();
+
+export const customerRegistrationSchema = z.discriminatedUnion('action', [
+  customerRegistrationRequestSchema,
+  customerRegistrationVerifySchema,
+]);
+
+export type CustomerRegistrationRequestInput = z.infer<typeof customerRegistrationRequestSchema>;
+export type CustomerRegistrationVerifyInput = z.infer<typeof customerRegistrationVerifySchema>;
+
+// ---------------------------------------------------------------------------
 // admin-invite-user
 // ---------------------------------------------------------------------------
 export const adminInviteUserSchema = z
@@ -222,6 +253,17 @@ export const adminInviteUserSchema = z
   .strict();
 
 export type AdminInviteUserInput = z.infer<typeof adminInviteUserSchema>;
+
+// ---------------------------------------------------------------------------
+// admin-delete-customer (permanent account + Auth identity removal)
+// ---------------------------------------------------------------------------
+export const adminDeleteCustomerSchema = z
+  .object({
+    userId: uuidSchema,
+  })
+  .strict();
+
+export type AdminDeleteCustomerInput = z.infer<typeof adminDeleteCustomerSchema>;
 
 export const sendWelcomeEmailSchema = z
   .object({

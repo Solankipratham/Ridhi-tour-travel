@@ -29,6 +29,10 @@ export interface Profile {
   marketing_opt_in: boolean;
   created_at: string;
   updated_at: string;
+  clerk_user_id?: string | null;
+  auth_provider?: string | null;
+  account_status?: string | null;
+  last_login_at?: string | null;
 }
 
 export interface Destination {
@@ -88,7 +92,7 @@ export interface Package {
 export interface Booking {
   id: string;
   booking_ref: string;
-  user_id: string;
+  user_id: string | null;
   package_id: string;
   destination_id: string | null;
   customer_name: string;

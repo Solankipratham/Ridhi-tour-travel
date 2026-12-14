@@ -79,7 +79,7 @@ try {
 
   console.log(`\n[auth-templates] OK — ${keyCount} template keys updated on project ${PROJECT_REF}.`);
   console.log('[auth-templates] Verify at https://supabase.com/dashboard/project/' + PROJECT_REF + '/auth/templates');
-  console.log('[auth-templates] Reminder: keep the "Send Email hook" OFF so these native templates are used.');
+  console.log('[auth-templates] These native templates do not control Resend-hook delivery; keep the Send Email hook enabled for Resend.');
 } catch (error) {
   fail('Network error while calling the Management API.', String(error?.message ?? error));
 }

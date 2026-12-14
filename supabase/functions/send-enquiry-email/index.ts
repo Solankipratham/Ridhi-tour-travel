@@ -29,6 +29,16 @@ Deno.serve(async (req) => {
       throw new Error("RESEND_API_KEY is not configured");
     }
 
+    const adminEmails = [...new Set(
+      (Deno.env.get("ADMIN_EMAIL") ?? "")
+        .split(",")
+        .map((value) => value.trim().toLowerCase())
+        .filter((value) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)),
+    )];
+    if (adminEmails.length === 0) {
+      throw new Error("ADMIN_EMAIL is not configured");
+    }
+
     const body = await req.json();
 
     const {
@@ -97,7 +107,7 @@ Deno.serve(async (req) => {
         },
         body: JSON.stringify({
           from: "Riddhi Tour & Travels <notifications@gymsword.com>",
-          to: ["riddhitourandtravels1807@gmail.com"],
+          to: adminEmails,
           reply_to: email,
           subject: `New Travel Enquiry - ${name}`,
           html: emailHtml,

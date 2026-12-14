@@ -2,7 +2,8 @@
 // ---------------------------------------------------------------------------
 // Auth context flows that MUST use real Supabase Auth:
 //  - login OTP never creates a user (shouldCreateUser: false)
-//  - registration uses signUp() with a real password, verify type `signup`
+//  - registration sends profile details first, keeps the password in memory,
+//    and creates/signs in the user only after the OTP is verified
 //  - recovery uses resetPasswordForEmail(), verify type `recovery`
 //  - linking resends reissue updateUser() / email_change OTPs
 //  - malformed OTPs are rejected before any network call
@@ -13,6 +14,7 @@ import { renderHook, waitFor, act } from '@testing-library/react';
 const mocks = vi.hoisted(() => {
   type Builder = {
     select: () => Builder;
+    update: (values: Record<string, unknown>) => Builder;
     eq: () => Builder;
     order: () => Builder;
     limit: () => Builder;
@@ -35,7 +37,6 @@ const mocks = vi.hoisted(() => {
       error: null,
     })),
     signInWithOtp: vi.fn(async () => ({ error: null as AuthError })),
-    signUp: vi.fn(async () => ({ error: null as AuthError })),
     signInWithPassword: vi.fn(async () => ({ error: null as AuthError })),
     updateUser: vi.fn(async () => ({ error: null as AuthError })),
     resend: vi.fn(async () => ({ error: null as AuthError })),
@@ -44,9 +45,23 @@ const mocks = vi.hoisted(() => {
     signOut: vi.fn(async () => ({ error: null as AuthError })),
   };
   const rpc = vi.fn(async () => ({ data: true as unknown, error: null as AuthError }));
+  const functions = {
+    invoke: vi.fn(async (
+      _name: string,
+      _options: { body: Record<string, unknown> },
+    ) => ({
+      data: { ok: true, userId: 'user-1' } as unknown,
+      error: null as { message: string; code?: string; context?: { json: () => Promise<unknown> } } | null,
+    })),
+  };
+  const profileUpdates: Array<Record<string, unknown>> = [];
   const from = vi.fn((): Builder => {
     const builder: Builder = {
       select: () => builder,
+      update: (values) => {
+        profileUpdates.push(values);
+        return builder;
+      },
       eq: () => builder,
       order: () => builder,
       limit: () => builder,
@@ -54,11 +69,16 @@ const mocks = vi.hoisted(() => {
     };
     return builder;
   });
-  return { auth, rpc, from };
+  return { auth, rpc, functions, from, profileUpdates };
 });
 
 vi.mock('@supabase/supabase-js', () => ({
-  createClient: () => ({ auth: mocks.auth, rpc: mocks.rpc, from: mocks.from }),
+  createClient: () => ({
+    auth: mocks.auth,
+    rpc: mocks.rpc,
+    functions: mocks.functions,
+    from: mocks.from,
+  }),
 }));
 
 import {
@@ -80,18 +100,22 @@ async function renderAuth() {
 describe('AuthContext real Supabase flows', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.profileUpdates.length = 0;
     mocks.auth.getUser.mockResolvedValue({
       data: { user: { id: 'user-1', email: 'asha@example.com' } },
       error: null,
     });
     mocks.auth.signInWithOtp.mockResolvedValue({ error: null });
-    mocks.auth.signUp.mockResolvedValue({ error: null });
     mocks.auth.signInWithPassword.mockResolvedValue({ error: null });
     mocks.auth.updateUser.mockResolvedValue({ error: null });
     mocks.auth.resend.mockResolvedValue({ error: null });
     mocks.auth.verifyOtp.mockResolvedValue({ error: null });
     mocks.auth.resetPasswordForEmail.mockResolvedValue({ error: null });
     mocks.rpc.mockResolvedValue({ data: true, error: null });
+    mocks.functions.invoke.mockResolvedValue({
+      data: { ok: true, userId: 'user-1' },
+      error: null,
+    });
   });
 
   it('sets a 60-second resend cooldown to match the server frequency limit', () => {
@@ -138,57 +162,125 @@ describe('AuthContext real Supabase flows', () => {
     });
   });
 
-  it('registration creates the user with a real password and trusted metadata only', async () => {
+  it('registration requests an OTP with profile details only and keeps the password in memory', async () => {
+    const serverNow = '2026-01-02T03:04:05.000Z';
+    const expiresAt = '2026-01-02T03:09:05.000Z';
+    mocks.functions.invoke.mockResolvedValueOnce({
+      data: { ok: true, expiresAt, serverNow, resendAfter: 60 },
+      error: null,
+    });
     const { result } = await renderAuth();
     await act(async () => {
-      const res = await result.current.sendRegistrationOtp({
+      const res = await result.current.startCustomerRegistration({
         fullName: 'Asha Patel',
         email: 'ASHA@Example.com',
         phone: '98765 43210',
         password: PASSWORD,
         notificationPref: 'both',
       });
-      expect(res.error).toBeNull();
+      expect(res).toEqual({
+        error: null,
+        rateLimited: false,
+        retryAfterSeconds: undefined,
+        expiresAt,
+        serverNow,
+        resendAfterSeconds: 60,
+      });
     });
 
-    expect(mocks.auth.signUp).toHaveBeenCalledWith({
-      email: 'asha@example.com',
-      password: PASSWORD,
-      options: {
-        data: {
-          full_name: 'Asha Patel',
-          phone: '+919876543210',
-          notification_pref: 'both',
-          signup_source: 'website',
-        },
-        emailRedirectTo: `${ORIGIN}/verify-otp`,
+    expect(mocks.functions.invoke).toHaveBeenCalledWith('customer-registration', {
+      body: {
+        action: 'request',
+        fullName: 'Asha Patel',
+        email: 'asha@example.com',
+        phone: '+919876543210',
+        notificationPref: 'both',
       },
     });
-    expect(mocks.auth.signInWithOtp).not.toHaveBeenCalled();
+    expect(JSON.stringify(mocks.functions.invoke.mock.calls[0]?.[1])).not.toContain(PASSWORD);
+    expect(result.current.pendingRegistrationEmail).toBe('asha@example.com');
+    expect(mocks.auth.signInWithPassword).not.toHaveBeenCalled();
   });
 
-  it('lets registration continue when Supabase rate-limits the first signup OTP', async () => {
-    mocks.auth.signUp.mockResolvedValueOnce({
-      error: { message: 'email rate limit exceeded', code: 'over_email_send_rate_limit' },
+  it('lets registration continue when the OTP request is inside the resend cooldown', async () => {
+    mocks.functions.invoke.mockResolvedValueOnce({
+      data: {
+        error: 'Too many requests',
+        code: 'resend_cooldown',
+        retryAfter: 42,
+        expiresAt: '2026-01-02T03:09:05.000Z',
+        serverNow: '2026-01-02T03:04:23.000Z',
+        resendAfter: 42,
+      },
+      error: null,
     });
 
     const { result } = await renderAuth();
     await act(async () => {
-      const res = await result.current.sendRegistrationOtp({
+      const res = await result.current.startCustomerRegistration({
         fullName: 'Asha Patel',
         email: 'asha@example.com',
         phone: '9876543210',
         password: PASSWORD,
         notificationPref: 'email',
       });
-      expect(res).toEqual({ error: null, rateLimited: true });
+      expect(res).toEqual({
+        error: null,
+        rateLimited: true,
+        retryAfterSeconds: 42,
+        expiresAt: '2026-01-02T03:09:05.000Z',
+        serverNow: '2026-01-02T03:04:23.000Z',
+        resendAfterSeconds: 42,
+      });
+    });
+    expect(result.current.pendingRegistrationEmail).toBe('asha@example.com');
+  });
+
+  it('reads cooldown and actual expiry metadata from a non-2xx Edge Function response', async () => {
+    const expiresAt = '2026-01-02T03:09:05.000Z';
+    const serverNow = '2026-01-02T03:04:23.000Z';
+    mocks.functions.invoke.mockResolvedValueOnce({
+      data: null,
+      error: {
+        message: 'Edge Function returned a non-2xx status code',
+        code: 'FunctionsHttpError',
+        context: {
+          json: async () => ({
+            error: 'Too many requests',
+            code: 'resend_cooldown',
+            retryAfter: 42,
+            expiresAt,
+            serverNow,
+            resendAfter: 42,
+          }),
+        },
+      },
+    });
+
+    const { result } = await renderAuth();
+    await act(async () => {
+      const response = await result.current.startCustomerRegistration({
+        fullName: 'Asha Patel',
+        email: 'asha@example.com',
+        phone: '9876543210',
+        password: PASSWORD,
+        notificationPref: 'email',
+      });
+      expect(response).toEqual({
+        error: null,
+        rateLimited: true,
+        retryAfterSeconds: 42,
+        expiresAt,
+        serverNow,
+        resendAfterSeconds: 42,
+      });
     });
   });
 
   it('registration rejects invalid fields and weak passwords before any network call', async () => {
     const { result } = await renderAuth();
     await act(async () => {
-      const res = await result.current.sendRegistrationOtp({
+      const res = await result.current.startCustomerRegistration({
         fullName: 'A',
         email: 'bad',
         phone: '123',
@@ -197,10 +289,10 @@ describe('AuthContext real Supabase flows', () => {
       });
       expect(res.error).toBe('Please enter your full name.');
     });
-    expect(mocks.auth.signUp).not.toHaveBeenCalled();
+    expect(mocks.functions.invoke).not.toHaveBeenCalled();
 
     await act(async () => {
-      const res = await result.current.sendRegistrationOtp({
+      const res = await result.current.startCustomerRegistration({
         fullName: 'Asha Patel',
         email: 'asha@example.com',
         phone: '9876543210',
@@ -209,7 +301,113 @@ describe('AuthContext real Supabase flows', () => {
       });
       expect(res.error).toContain('between 8 and 72 characters');
     });
-    expect(mocks.auth.signUp).not.toHaveBeenCalled();
+    expect(mocks.functions.invoke).not.toHaveBeenCalled();
+  });
+
+  it('verifies the OTP before creating the account, signing in and saving the profile', async () => {
+    const { result } = await renderAuth();
+    await act(async () => {
+      await result.current.startCustomerRegistration({
+        fullName: 'Asha Patel',
+        email: 'ASHA@Example.com',
+        phone: '98765 43210',
+        password: PASSWORD,
+        notificationPref: 'both',
+      });
+    });
+
+    await act(async () => {
+      const res = await result.current.completeCustomerRegistration({
+        email: 'ASHA@Example.com',
+        token: '123456',
+      });
+      expect(res).toEqual({ error: null, userId: 'user-1' });
+    });
+
+    expect(mocks.functions.invoke).toHaveBeenNthCalledWith(2, 'customer-registration', {
+      body: {
+        action: 'verify',
+        email: 'asha@example.com',
+        token: '123456',
+        password: PASSWORD,
+      },
+    });
+    expect(mocks.auth.signInWithPassword).toHaveBeenCalledWith({
+      email: 'asha@example.com',
+      password: PASSWORD,
+    });
+    expect(mocks.profileUpdates).toContainEqual({
+      full_name: 'Asha Patel',
+      notification_pref: 'both',
+    });
+    expect(result.current.pendingRegistrationEmail).toBeNull();
+  });
+
+  it('does not attempt account creation when the in-memory registration draft is missing', async () => {
+    const { result } = await renderAuth();
+    await act(async () => {
+      const res = await result.current.completeCustomerRegistration({
+        email: 'asha@example.com',
+        token: '123456',
+      });
+      expect(res.error).toBe(
+        'Your registration details are no longer available. Please register again.',
+      );
+    });
+    expect(mocks.functions.invoke).not.toHaveBeenCalled();
+    expect(mocks.auth.signInWithPassword).not.toHaveBeenCalled();
+  });
+
+  it('rejects a malformed registration OTP before calling the backend', async () => {
+    const { result } = await renderAuth();
+    await act(async () => {
+      await result.current.startCustomerRegistration({
+        fullName: 'Asha Patel',
+        email: 'asha@example.com',
+        phone: '9876543210',
+        password: PASSWORD,
+        notificationPref: 'email',
+      });
+    });
+
+    await act(async () => {
+      expect(
+        await result.current.completeCustomerRegistration({
+          email: 'asha@example.com',
+          token: '123',
+        }),
+      ).toEqual({ error: 'Enter the 6-digit code' });
+    });
+    expect(mocks.functions.invoke).toHaveBeenCalledTimes(1);
+    expect(mocks.auth.signInWithPassword).not.toHaveBeenCalled();
+  });
+
+  it('keeps the draft when the registration backend rejects an incorrect code', async () => {
+    const { result } = await renderAuth();
+    await act(async () => {
+      await result.current.startCustomerRegistration({
+        fullName: 'Asha Patel',
+        email: 'asha@example.com',
+        phone: '9876543210',
+        password: PASSWORD,
+        notificationPref: 'email',
+      });
+    });
+
+    mocks.functions.invoke.mockResolvedValueOnce({
+      data: null,
+      error: { message: 'Incorrect code. Please check and try again.', code: 'invalid_otp' },
+    });
+    await act(async () => {
+      expect(
+        await result.current.completeCustomerRegistration({
+          email: 'asha@example.com',
+          token: '123456',
+        }),
+      ).toEqual({ error: 'Incorrect code. Please check and try again.' });
+    });
+    expect(mocks.auth.signInWithPassword).not.toHaveBeenCalled();
+    expect(result.current.pendingRegistrationEmail).toBe('asha@example.com');
   });
 
   it('duplicate check calls the boolean-only RPC with normalised values', async () => {
@@ -241,7 +439,7 @@ describe('AuthContext real Supabase flows', () => {
       });
     });
 
-    expect(mocks.auth.signUp).not.toHaveBeenCalled();
+    expect(mocks.functions.invoke).not.toHaveBeenCalled();
   });
 
   it('password sign-in never performs an identity lookup', async () => {
@@ -268,7 +466,7 @@ describe('AuthContext real Supabase flows', () => {
     });
   });
 
-  it('maps every email OTP verify flow to the correct Supabase type', async () => {
+  it('maps login, recovery and phone OTP verification to the correct Supabase type', async () => {
     const { result } = await renderAuth();
 
     await act(async () => {
@@ -276,13 +474,6 @@ describe('AuthContext real Supabase flows', () => {
     });
     expect(mocks.auth.verifyOtp).toHaveBeenLastCalledWith({
       email: 'asha@example.com', token: '123456', type: 'email',
-    });
-
-    await act(async () => {
-      await result.current.verifyOtp({ method: 'email', identifier: 'asha@example.com', token: '123456', flow: 'registration' });
-    });
-    expect(mocks.auth.verifyOtp).toHaveBeenLastCalledWith({
-      email: 'asha@example.com', token: '123456', type: 'signup',
     });
 
     await act(async () => {
@@ -326,7 +517,7 @@ describe('AuthContext real Supabase flows', () => {
     });
   });
 
-  it('customer forgot-password uses recovery OTP and exact no-account copy', async () => {
+  it('customer forgot-password sends recovery OTPs without revealing whether the email exists', async () => {
     const { result } = await renderAuth();
     await act(async () => {
       expect(await result.current.sendCustomerRecoveryOtp('ASHA@Example.com')).toEqual({ error: null });
@@ -335,25 +526,52 @@ describe('AuthContext real Supabase flows', () => {
       redirectTo: `${ORIGIN}/verify-otp`,
     });
 
-    mocks.rpc.mockResolvedValueOnce({ data: false, error: null });
     await act(async () => {
-      const res = await result.current.sendCustomerRecoveryOtp('nobody@example.com');
-      expect(res.error).toBe(NO_ACCOUNT_EMAIL_MESSAGE);
+      expect(await result.current.sendCustomerRecoveryOtp('nobody@example.com')).toEqual({ error: null });
     });
-    expect(mocks.auth.resetPasswordForEmail).toHaveBeenCalledTimes(1);
+    expect(mocks.auth.resetPasswordForEmail).toHaveBeenCalledTimes(2);
+    expect(mocks.auth.resetPasswordForEmail).toHaveBeenLastCalledWith('nobody@example.com', {
+      redirectTo: `${ORIGIN}/verify-otp`,
+    });
   });
 
-  it('resend uses signup and recovery APIs for those flows', async () => {
+  it('registration resend requests a fresh OTP from memory without the password', async () => {
     const { result } = await renderAuth();
+    await act(async () => {
+      await result.current.startCustomerRegistration({
+        fullName: 'Asha Patel',
+        email: 'asha@example.com',
+        phone: '9876543210',
+        password: PASSWORD,
+        notificationPref: 'email',
+      });
+    });
 
     await act(async () => {
-      await result.current.resendOtp({ method: 'email', identifier: 'asha@example.com', flow: 'registration' });
+      expect(
+        await result.current.resendOtp({
+          method: 'email',
+          identifier: 'ASHA@Example.com',
+          flow: 'registration',
+        }),
+      ).toEqual({ error: null });
     });
-    expect(mocks.auth.resend).toHaveBeenCalledWith({
-      type: 'signup',
-      email: 'asha@example.com',
-      options: { emailRedirectTo: `${ORIGIN}/verify-otp` },
+
+    expect(mocks.functions.invoke).toHaveBeenNthCalledWith(2, 'customer-registration', {
+      body: {
+        action: 'request',
+        fullName: 'Asha Patel',
+        email: 'asha@example.com',
+        phone: '+919876543210',
+        notificationPref: 'email',
+      },
     });
+    expect(JSON.stringify(mocks.functions.invoke.mock.calls[1]?.[1])).not.toContain(PASSWORD);
+    expect(mocks.auth.resend).not.toHaveBeenCalled();
+  });
+
+  it('recovery resend uses the recovery API', async () => {
+    const { result } = await renderAuth();
 
     await act(async () => {
       await result.current.resendOtp({ method: 'email', identifier: 'asha@example.com', flow: 'recovery' });
